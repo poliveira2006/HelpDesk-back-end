@@ -1,0 +1,65 @@
+const AppError = require('../../shared/AppError');
+const cell = (v) => {
+  v = v instanceof Date ? v.toISOString() : String(v ?? '');
+  if (/^[=+\-@]/.test(v)) v = "'" + v;
+  return `"${v.replace(/"/g, '""')}"`;
+};
+const nf = () => new AppError(404, 'Ticket não encontrado');
+const deny = () => new AppError(403, 'Sem permissão');
+const isStaff = (u) => u && (u.perfil === 'analista' || u.perfil === 'admin');
+module.exports = (repo) => ({
+  stats: (dias) => repo.stats(dias),
+  list: async (f, user) => {
+    const ff = isStaff(user) ? f : { ...f, scope: 'meus' }; // solicitante só vê os próprios tickets
+    return {
+      ...(await repo.list(ff, user.id)),
+      page: f.page,
+      pageSize: f.pageSize,
+    };
+  },
+  async exportCsv(f, uid) {
+    const rows = await repo.exportRows(f, uid),
+      cols = Object.keys(rows[0] || { id: 0 });
+    return (
+      '\ufeff' +
+      [
+        cols.join(';'),
+        ...rows.map((r) => cols.map((c) => cell(r[c])).join(';')),
+      ].join('\r\n')
+    );
+  },
+  async get(id, user) {
+    const t = await repo.findById(id);
+    if (!t) throw nf();
+    const own = t.solicitanteId === user.id || t.responsavelId === user.id;
+    if (!isStaff(user) && !own) throw deny();
+    let msgs = await repo.messages(id);
+    if (!isStaff(user)) msgs = msgs.filter((m) => m.publico); // esconde notas internas de não-equipe
+    t.mensagens = msgs;
+    return t;
+  },
+  async create(b, uid) {
+    return { id: await repo.create(b, uid) };
+  },
+  async update(id, b, user) {
+    const { comentario, publico, ...campos } = b,
+      t = await repo.findById(id);
+    if (!t) throw nf();
+    const own = t.solicitanteId === user.id || t.responsavelId === user.id;
+    if (!isStaff(user)) {
+      if (!own) throw deny();
+      if (Object.keys(campos).length)
+        throw new AppError(
+          403,
+          'Solicitantes/responsáveis não podem alterar campos; envie apenas um comentário',
+        );
+    }
+    if (!(await repo.update(id, campos, comentario, publico, user.id)))
+      throw nf();
+    return { ok: true };
+  },
+  async work(id, uid) {
+    if (!(await repo.assign(id, uid))) throw nf();
+    return { ok: true };
+  },
+});
