@@ -8,8 +8,8 @@ REM   HelpDesk - sobe banco + API + frontend (tudo limpo)
 REM   Tudo roda NESTA MESMA janela. Ctrl+C encerra os 3 de uma vez.
 REM ============================================================
 REM   Ajuste os caminhos abaixo se os projetos estiverem em outro lugar.
-set "BACKEND=C:\Users\poliveira\Downloads\help360-backend"
-set "FRONTEND=C:\Users\poliveira\Downloads\help360-frontend"
+set "BACKEND=C:\Users\poliveira\Downloads\helpDesk-backend"
+set "FRONTEND=C:\Users\poliveira\Downloads\helpDesk-frontend"
 set "PORT_API=3000"
 set "PORT_WEB=5173"
 REM ============================================================

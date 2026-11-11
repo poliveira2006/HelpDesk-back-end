@@ -25,6 +25,13 @@ module.exports = (repo, { sign, mail, log }) => ({
       },
     };
   },
+  // confere a senha atual e grava a nova
+  async trocarSenha(userId, { senhaAtual, novaSenha }) {
+    const u = await repo.findByIdHash(userId);
+    if (!u || !(await bcrypt.compare(senhaAtual, u.senhaHash)))
+      throw new AppError(401, 'Senha atual incorreta');
+    await repo.setPassword(userId, await bcrypt.hash(novaSenha, 12));
+  },
   async forgot({ email }) {
     const u = await repo.findByEmail(email);
     if (!u) return; // resposta idêntica exista ou não

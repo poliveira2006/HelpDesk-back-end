@@ -19,6 +19,21 @@ module.exports = async (app) => {
   const email = { type: 'string', format: 'email', maxLength: 200 };
   app.get('/me', { preHandler: app.authenticate }, ctl.me);
   app.post(
+    '/trocar-senha',
+    {
+      preHandler: app.authenticate,
+      config: rl,
+      schema: body(
+        {
+          senhaAtual: { type: 'string', minLength: 1, maxLength: 200 },
+          novaSenha: { type: 'string', minLength: 8, maxLength: 100 },
+        },
+        ['senhaAtual', 'novaSenha'],
+      ),
+    },
+    ctl.trocarSenha,
+  );
+  app.post(
     '/login',
     {
       config: rl,

@@ -1,11 +1,21 @@
 const tx = require('../../shared/tx');
+
+const normalizeEmail = (email) => {
+  const value = String(email ?? '').trim().toLowerCase();
+  return value || null;
+};
+
 module.exports = (db) => ({
-  findByEmail: async (email) =>
-    (
+  findByEmail: async (email) => {
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) return null;
+
+    return (
       await db.query('select * from usuarios where email=$1 and ativo', [
-        email.toLowerCase(),
+        normalizedEmail,
       ])
-    ).rows[0],
+    ).rows[0];
+  },
   findById: async (id) =>
     (
       await db.query(
@@ -13,6 +23,18 @@ module.exports = (db) => ({
         [id],
       )
     ).rows[0],
+  findByIdHash: async (id) =>
+    (
+      await db.query(
+        'select id, senha_hash as "senhaHash" from usuarios where id=$1 and ativo',
+        [id],
+      )
+    ).rows[0],
+  setPassword: (uid, senhaHash) =>
+    db.query('update usuarios set senha_hash=$2 where id=$1', [
+      uid,
+      senhaHash,
+    ]),
   createReset: (uid, hash) =>
     db.query(
       "insert into password_resets(usuario_id,token_hash,expira) values($1,$2,now()+interval '30 minutes')",
