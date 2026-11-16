@@ -9,6 +9,7 @@ const deny = () => new AppError(403, 'Sem permissão');
 const isStaff = (u) => u && (u.perfil === 'analista' || u.perfil === 'admin');
 module.exports = (repo) => ({
   stats: (dias) => repo.stats(dias),
+  resolutions: () => repo.resolutions(),
   list: async (f, user) => {
     const ff = isStaff(user) ? f : { ...f, scope: 'meus' }; // solicitante só vê os próprios tickets
     return {
@@ -58,8 +59,16 @@ module.exports = (repo) => ({
       throw nf();
     return { ok: true };
   },
-  async work(id, uid) {
-    if (!(await repo.assign(id, uid))) throw nf();
+  async remove(id, user) {
+    const t = await repo.findById(id);
+    if (!t) throw nf();
+    if (!isStaff(user)) throw deny();
+    if (!(await repo.remove(id))) throw nf();
     return { ok: true };
+  },
+  async work(id, uid) {
+    const t = await repo.assign(id, uid);
+    if (!t) throw nf();
+    return t;
   },
 });

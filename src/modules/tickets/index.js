@@ -92,6 +92,7 @@ module.exports = async (app) => {
   app.addHook('onRequest', app.authenticate);
   const staff = app.authorize('analista', 'admin');
   app.get('/stats', { schema: { querystring: statsQuery } }, ctl.stats);
+  app.get('/stats/resolucoes', ctl.resolutions);
   app.get(
     '/export',
     { schema: { querystring: query }, preHandler: staff },
@@ -101,6 +102,7 @@ module.exports = async (app) => {
   app.get('/:id', { schema: { params } }, ctl.get);
   app.post('/', { schema: { body: create } }, ctl.create);
   app.put('/:id', { schema: { params, body: update } }, ctl.update);
+  app.delete('/:id', { schema: { params }, preHandler: staff }, ctl.remove);
   app.post(
     '/:id/trabalhar',
     { schema: { params }, preHandler: staff },

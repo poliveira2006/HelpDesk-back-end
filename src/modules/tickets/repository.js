@@ -62,11 +62,11 @@ function where(f, uid) {
 module.exports = (db) => ({
   async stats(dias) {
     const [cnt, recentes] = await Promise.all([
+      // totais gerais: o período selecionado afeta apenas a lista de recentes
       db.query(
-        `select count(*) filter (where st.ativo)::int ativos, count(*) filter (where not st.ativo)::int concluidos,
+        `select count(*) filter (where st.ativo)::int ativos, count(*) filter (where not st.ativo)::int resolvidos,
           count(*) filter (where st.ativo and t.previsao_solucao is not null and t.previsao_solucao < now())::int atrasados
-        from tickets t join status st on st.id=t.status_id where t.criado_em >= now() - $1::int * interval '1 day'`,
-        [dias],
+        from tickets t join status st on st.id=t.status_id`,
       ),
       db.query(
         `select t.id, p.nome as prioridade, p.cor, t.titulo, t.alterado_em as "alteradoEm", t.criado_em as "criadoEm", st.nome as status
@@ -77,11 +77,27 @@ module.exports = (db) => ({
     ]);
     return {
       ativos: cnt.rows[0].ativos,
-      concluidos: cnt.rows[0].concluidos,
+      resolvidos: cnt.rows[0].resolvidos,
       atrasados: cnt.rows[0].atrasados,
       recentes: recentes.rows,
     };
   },
+  resolutions: async () =>
+    (
+      await db.query(
+        `select to_char(g.mes, 'YYYY-MM') as mes, count(t.id)::int as total
+           from generate_series(
+             date_trunc('month', now()) - interval '11 months',
+             date_trunc('month', now()),
+             interval '1 month'
+           ) g(mes)
+           left join tickets t
+             on t.resolvido_em >= g.mes
+            and t.resolvido_em < g.mes + interval '1 month'
+          group by g.mes
+          order by g.mes`,
+      )
+    ).rows,
   list: async (f, uid) => {
     const { sql, p } = where(f, uid);
     const [cnt, rows] = await Promise.all([
@@ -105,7 +121,8 @@ module.exports = (db) => ({
   findById: async (id) =>
     (
       await db.query(
-        `select t.descricao, t.prioridade_id as "prioridadeId", t.status_id as "statusId", t.responsavel_id as "responsavelId", t.solicitante_id as "solicitanteId", ${COLS} ${FROM} where t.id=$1`,
+        `select t.descricao, t.prioridade_id as "prioridadeId", t.status_id as "statusId", t.responsavel_id as "responsavelId", t.solicitante_id as "solicitanteId",
+          (select nome from areas where id=t.area_id) as area, t.relacionados, ${COLS} ${FROM} where t.id=$1`,
         [id],
       )
     ).rows[0],
@@ -168,11 +185,19 @@ module.exports = (db) => ({
         );
       return r.rowCount;
     }),
+  remove: async (id) =>
+    (await db.query('delete from tickets where id=$1', [id])).rowCount,
   assign: async (id, uid) =>
     (
       await db.query(
-        "update tickets set responsavel_id=$2, status_id=(select id from status where nome='Em andamento' limit 1), alterado_em=now() where id=$1",
+        `update tickets
+            set responsavel_id=$2,
+                status_id=(select id from status where nome='Em andamento' limit 1),
+                resolvido_em=null,
+                alterado_em=now()
+          where id=$1
+          returning id, titulo`,
         [id, uid],
       )
-    ).rowCount,
+    ).rows[0],
 });

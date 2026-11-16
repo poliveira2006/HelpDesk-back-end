@@ -5,11 +5,18 @@ const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 module.exports = (repo, { sign, mail, log }) => ({
   async login({ email, senha }) {
     const u = await repo.findByEmail(email);
-    if (!u || !(await bcrypt.compare(senha, u.senha_hash)))
-      throw new AppError(401, 'Credenciais inválidas');
+    if (!u) throw new AppError(404, 'Usuário não encontrado');
+    if (!(await bcrypt.compare(senha, u.senha_hash)))
+      throw new AppError(401, 'Senha incorreta');
     return {
       token: sign({ id: u.id, nome: u.nome, perfil: u.perfil }),
-      user: { id: u.id, nome: u.nome, cargo: u.cargo, email: u.email },
+      user: {
+        id: u.id,
+        nome: u.nome,
+        cargo: u.cargo,
+        email: u.email,
+        perfil: u.perfil,
+      },
     };
   },
   async me(userId) {

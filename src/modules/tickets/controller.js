@@ -1,5 +1,6 @@
 module.exports = (svc) => ({
   stats: (req) => svc.stats(req.query.dias),
+  resolutions: () => svc.resolutions(),
   list: (req) => svc.list(req.query, req.user),
   exportCsv: async (req, reply) =>
     reply
@@ -10,5 +11,6 @@ module.exports = (svc) => ({
   create: async (req, reply) =>
     reply.code(201).send(await svc.create(req.body, req.user.id)),
   update: (req) => svc.update(req.params.id, req.body, req.user),
+  remove: (req) => svc.remove(req.params.id, req.user),
   work: (req) => svc.work(req.params.id, req.user.id),
 });
