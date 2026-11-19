@@ -1,23 +1,24 @@
-const T = {
-  prioridades: 'prioridades',
-  status: 'status',
-  empresas: 'empresas',
-  areas: 'areas',
-  sistemas: 'sistemas',
-  categorias: 'categorias',
-  classificacoes: 'classificacoes',
+// Consultas fixas do catálogo. Mantidas em um mapa para serem disparadas em
+// paralelo: este endpoint é chamado ao abrir o app e antes fazia 8 idas ao
+// banco em série.
+const QUERIES = {
+  prioridades: 'select * from prioridades order by nome',
+  status: 'select * from status order by nome',
+  empresas: 'select * from empresas order by nome',
+  areas: 'select * from areas order by nome',
+  sistemas: 'select * from sistemas order by nome',
+  categorias: 'select * from categorias order by nome',
+  classificacoes: 'select * from classificacoes order by nome',
+  usuarios: 'select id, nome from usuarios where ativo order by nome',
 };
+
 module.exports = async (app) => {
   app.addHook('onRequest', app.authenticate);
   app.get('/', async () => {
-    const o = {};
-    for (const [k, t] of Object.entries(T))
-      o[k] = (await app.db.query(`select * from ${t} order by nome`)).rows;
-    o.usuarios = (
-      await app.db.query(
-        'select id, nome from usuarios where ativo order by nome',
-      )
-    ).rows;
-    return o;
+    const chaves = Object.keys(QUERIES);
+    const resultados = await Promise.all(
+      chaves.map((k) => app.db.query(QUERIES[k])),
+    );
+    return Object.fromEntries(chaves.map((k, i) => [k, resultados[i].rows]));
   });
 };

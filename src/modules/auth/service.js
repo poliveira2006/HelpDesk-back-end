@@ -2,12 +2,17 @@ const bcrypt = require('bcryptjs'),
   crypto = require('crypto'),
   AppError = require('../../shared/AppError');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+// hash descartável usado quando o e-mail não existe, para que o tempo de
+// resposta do login seja o mesmo e não revele quais usuários estão cadastrados
+const DUMMY_HASH =
+  '$2a$12$bh7OyvxR54mDm5jpnOvpVuskX0BjIvyGKGtcA2XWPB0HDOGGwXwXG';
 module.exports = (repo, { sign, mail, log }) => ({
   async login({ email, senha }) {
     const u = await repo.findByEmail(email);
-    if (!u) throw new AppError(404, 'Usuário não encontrado');
-    if (!(await bcrypt.compare(senha, u.senha_hash)))
-      throw new AppError(401, 'Senha incorreta');
+    const senhaOk = await bcrypt.compare(senha, u?.senha_hash || DUMMY_HASH);
+    // mensagem única para não revelar se o e-mail existe
+    if (!u || !senhaOk)
+      throw new AppError(401, 'Usuário ou senha incorretos');
     return {
       token: sign({ id: u.id, nome: u.nome, perfil: u.perfil }),
       user: {

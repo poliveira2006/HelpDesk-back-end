@@ -1,0 +1,24 @@
+# Mantém a API do Render acordada (plano free dorme após 15 min sem tráfego).
+# Configure em: Settings > Secrets and variables > Actions > Variables
+#   API_URL = https://seu-servico.onrender.com   (sem barra no fim)
+name: keep-alive
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "Variável API_URL não definida; nada a fazer."
+            exit 0
+          fi
+          curl -fsS --max-time 90 "$API_URL/health" || curl -fsS --max-time 90 "$API_URL/health"
+          echo " API acordada."

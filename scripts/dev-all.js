@@ -51,7 +51,7 @@ const killTree = (pid) => {
       });
     else process.kill(-pid, 'SIGTERM'); // children rodam com detached no Unix
   } catch {
-    /* processo jÃ¡ morreu */
+    /* processo já morreu */
   }
 };
 
@@ -67,7 +67,7 @@ const shutdown = (code = 0) => {
 const spawnChild = (tag, command, args, cwd) => {
   const child = spawn(command, args, {
     cwd,
-    shell: true, // npm Ã© .cmd no Windows
+    shell: true, // npm é .cmd no Windows
     env: process.env,
     ...(isWin ? {} : { detached: true }),
   });
@@ -82,12 +82,12 @@ const spawnChild = (tag, command, args, cwd) => {
     }
     if (code && code !== 0) {
       console.error(
-        `${TAG.sys}[${tag}] terminou com cÃ³digo ${code}. Encerrando os demais...`,
+        `${TAG.sys}[${tag}] terminou com código ${code}. Encerrando os demais...`,
       );
       shutdown(code);
     } else {
-      // Ex.: banco detectou PostgreSQL jÃ¡ rodando e saiu com 0 â€” normal, segue o fluxo.
-      console.log(`${TAG.sys}[${tag}] finalizou (cÃ³digo ${code ?? 0}).`);
+      // Ex.: banco detectou PostgreSQL já rodando e saiu com 0 — normal, segue o fluxo.
+      console.log(`${TAG.sys}[${tag}] finalizou (código ${code ?? 0}).`);
       if (children.size === 0) process.exit(0);
     }
   });

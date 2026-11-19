@@ -1,0 +1,33 @@
+# Blueprint do Render — https://render.com/docs/blueprint-spec
+# Uso: New > Blueprint > conecte este repositório. O Render lê este arquivo,
+# cria o Web Service e pede os valores das variáveis marcadas com sync: false.
+services:
+  - type: web
+    name: helpdesk-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # o Render gera e mantém um segredo forte automaticamente
+      - key: JWT_SECRET
+        generateValue: true
+      # Session pooler do Supabase (porta 5432)
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      # URL pública do frontend (Vercel), ex.: https://helpdesk-web.vercel.app
+      - key: APP_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      # E-mail via HTTPS (o free do Render bloqueia SMTP de saída)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

@@ -100,11 +100,12 @@ module.exports = (db) => ({
     ).rows,
   list: async (f, uid) => {
     const { sql, p } = where(f, uid);
+    // paginação entra como parâmetro: sem interpolar valores na query
     const [cnt, rows] = await Promise.all([
       db.query(`select count(*)::int total ${FROM} where ${sql}`, p),
       db.query(
-        `select ${COLS} ${FROM} where ${sql} order by t.id desc limit ${f.pageSize} offset ${(f.page - 1) * f.pageSize}`,
-        p,
+        `select ${COLS} ${FROM} where ${sql} order by t.id desc limit $${p.length + 1} offset $${p.length + 2}`,
+        [...p, f.pageSize, (f.page - 1) * f.pageSize],
       ),
     ]);
     return { total: cnt.rows[0].total, items: rows.rows };
