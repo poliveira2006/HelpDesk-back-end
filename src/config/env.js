@@ -9,6 +9,10 @@ if (!e.JWT_SECRET || e.JWT_SECRET.length < 16)
 
 const isProd = e.NODE_ENV === 'production';
 const mailFrom = e.MAIL_FROM || e.SMTP_FROM || 'HelpDesk <no-reply@localhost>';
+// Atrás de proxy (Render/Vercel) precisa confiar no X-Forwarded-For para o
+// rate limit usar o IP real. Em Docker/local, sem proxy, deve ficar desligado.
+const trustProxy =
+  e.TRUST_PROXY === undefined ? isProd : e.TRUST_PROXY === 'true';
 
 if (isProd && !e.RESEND_API_KEY && !e.SMTP_HOST)
   console.warn(
@@ -21,6 +25,7 @@ module.exports = {
   jwtSecret: e.JWT_SECRET,
   databaseUrl: e.DATABASE_URL,
   dbSsl: e.DB_SSL !== 'false',
+  trustProxy,
   appUrl: e.APP_URL || 'http://localhost:3000',
   corsOrigin: (e.CORS_ORIGIN || '')
     .split(',')

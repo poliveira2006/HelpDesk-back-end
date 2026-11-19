@@ -9,7 +9,7 @@ module.exports = (svc) => ({
       .send(await svc.exportCsv(req.query, req.user.id)),
   get: (req) => svc.get(req.params.id, req.user),
   create: async (req, reply) =>
-    reply.code(201).send(await svc.create(req.body, req.user.id)),
+    reply.code(201).send(await svc.create(req.body, req.user)),
   update: (req) => svc.update(req.params.id, req.body, req.user),
   remove: (req) => svc.remove(req.params.id, req.user),
   work: (req) => svc.work(req.params.id, req.user.id),

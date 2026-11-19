@@ -16,7 +16,7 @@ module.exports = async () => {
   const app = Fastify({
     // atrás do proxy do Render: confia no X-Forwarded-For para o rate limit
     // usar o IP real do cliente (senão todos compartilham o IP do proxy)
-    trustProxy: true,
+    trustProxy: env.trustProxy,
     logger: env.isProd ? true : { transport: { target: 'pino-pretty' } },
   });
 
@@ -58,7 +58,18 @@ module.exports = async () => {
   await app.register(require('@fastify/rate-limit'), { global: false });
   await app.register(require('./plugins/db'));
   await app.register(require('./plugins/auth'));
-  app.get('/health', async () => ({ ok: true }));
+  // /health/live serve para liveness (não depende do banco); /health valida o
+  // banco e por isso também mantém o Supabase acordado quando monitorado.
+  app.get('/health/live', async () => ({ ok: true }));
+  app.get('/health', async (req, reply) => {
+    try {
+      await app.db.query('select 1');
+      return { ok: true, db: true };
+    } catch (err) {
+      req.log.error(err);
+      return reply.code(503).send({ ok: false, db: false });
+    }
+  });
   await app.register(require('./modules/auth'), { prefix: '/api/v1/auth' });
   await app.register(require('./modules/lookups'), {
     prefix: '/api/v1/lookups',

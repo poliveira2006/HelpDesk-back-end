@@ -39,12 +39,20 @@ module.exports = (repo) => ({
     t.mensagens = msgs;
     return t;
   },
-  async create(b, uid) {
-    return { id: await repo.create(b, uid) };
+  async create(b, user) {
+    // Somente a equipe pode definir o responsável na abertura. Para os demais,
+    // o campo é ignorado (o backend não confia apenas na interface).
+    const staff = isStaff(user);
+    const payload = {
+      ...b,
+      responsavelId: staff ? (b.responsavelId ?? null) : null,
+      publico: staff ? b.publico : true,
+    };
+    return { id: await repo.create(payload, user.id) };
   },
   async update(id, b, user) {
-    const { comentario, publico, ...campos } = b,
-      t = await repo.findById(id);
+    let { comentario, publico, ...campos } = b;
+    const t = await repo.findById(id);
     if (!t) throw nf();
     const own = t.solicitanteId === user.id || t.responsavelId === user.id;
     if (!isStaff(user)) {
@@ -54,6 +62,9 @@ module.exports = (repo) => ({
           403,
           'Solicitantes/responsáveis não podem alterar campos; envie apenas um comentário',
         );
+      comentario = typeof comentario === 'string' ? comentario.trim() : '';
+      if (!comentario) throw new AppError(400, 'Envie um comentário');
+      publico = true; // solicitante não cria nota interna
     }
     if (!(await repo.update(id, campos, comentario, publico, user.id)))
       throw nf();
