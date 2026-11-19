@@ -69,6 +69,7 @@ New → **Web Service** → repositório → configurações:
 | `DB_SSL` | `true` |
 | `APP_URL` | `https://SEU-FRONT.vercel.app` |
 | `CORS_ORIGIN` | `https://SEU-FRONT.vercel.app` (separa por vírgula se precisar de mais de uma) |
+| `TRUST_PROXY` | `true` (Render fica atrás de proxy) |
 | `RESEND_API_KEY` | chave do Resend (seção 4) |
 | `MAIL_FROM` | `HelpDesk <onboarding@resend.dev>` (ou seu domínio verificado) |
 
@@ -81,8 +82,15 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 Depois do deploy, valide:
 
 ```powershell
-curl.exe https://SUA-API.onrender.com/health   # -> {"ok":true}
+curl.exe https://SUA-API.onrender.com/health   # -> {"ok":true,"db":true}
 ```
+
+`/health` consulta o banco (`select 1`); `/health/live` responde sem banco. O
+health check do Render usa `/health`, então ele só fica verde quando a API e o
+Supabase estão respondendo — e o ping também mantém o projeto free ativo.
+
+> Guia detalhado de Supabase: [docs/SUPABASE.md](docs/SUPABASE.md).
+> Guia de Docker local: [docs/DOCKER.md](docs/DOCKER.md).
 
 E confira as variáveis de produção (Render → Shell):
 
@@ -163,7 +171,7 @@ curl.exe -i -X OPTIONS https://SUA-API.onrender.com/api/v1/auth/login `
 Checklist:
 
 - [ ] `database/schema.sql` executado no Supabase
-- [ ] `/health` responde `{"ok":true}` com HTTPS
+- [ ] `/health` responde `{"ok":true,"db":true}` com HTTPS
 - [ ] login funciona no frontend publicado
 - [ ] “Esqueci minha senha” gera e-mail (Resend) e o link abre o frontend
 - [ ] troca de senha autenticada funciona

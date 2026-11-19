@@ -1,4 +1,5 @@
-# Mantém a API do Render acordada (plano free dorme após 15 min sem tráfego).
+# Mantém a API do Render acordada e o Supabase ativo (GET /health faz select 1).
+# O plano free do Render dorme após 15 min; o Supabase pausa após ~7 dias sem uso.
 # Configure em: Settings > Secrets and variables > Actions > Variables
 #   API_URL = https://seu-servico.onrender.com   (sem barra no fim)
 name: keep-alive

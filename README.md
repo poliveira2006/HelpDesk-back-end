@@ -16,6 +16,24 @@ Arquitetura modular em camadas: `modules/<x>/{index (rotas+schemas), controller,
 | `node scripts/dev-all.js` | Banco + API + frontend no mesmo terminal (`start-help360.bat` no Windows) |
 | `npm run create-user` / `set-password` | Cria usuário / troca a senha pelo terminal |
 | `npm run deploy:check` | Valida as variáveis e a conexão antes do deploy |
+| `npm test` | Testes unitários (auth, permissões de tickets e CSV) |
+
+## Testes
+
+```powershell
+npm test
+```
+
+Cobrem os serviços de autenticação e tickets com repositórios falsos (sem banco),
+além do repositório de usuários (normalização de e-mail e parâmetros SQL).
+
+## Docker
+
+Banco + API (e frontend opcional) com PostgreSQL 17, healthchecks e schema
+aplicado no primeiro boot: veja [docs/DOCKER.md](docs/DOCKER.md).
 
 ## Deploy
+
 Passo a passo gratuito (Render + Supabase + Vercel + Resend): veja [DEPLOY.md](DEPLOY.md).
+Configuração detalhada do Supabase (Session pooler, SSL, RLS e keep-alive):
+veja [docs/SUPABASE.md](docs/SUPABASE.md).

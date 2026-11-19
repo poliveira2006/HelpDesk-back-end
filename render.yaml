@@ -26,6 +26,9 @@ services:
         sync: false
       - key: CORS_ORIGIN
         sync: false
+      # Render fica atrás de proxy; confia no X-Forwarded-For para o rate limit
+      - key: TRUST_PROXY
+        value: "true"
       # E-mail via HTTPS (o free do Render bloqueia SMTP de saída)
       - key: RESEND_API_KEY
         sync: false
