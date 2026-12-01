@@ -10,6 +10,7 @@
     "deploy:check": "node scripts/deploy-check.js",
     "db:local": "node scripts/start-local-db.js",
     "db:local:stop": "node scripts/stop-local-db.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "create-user": "node scripts/create-user.js",
     "set-password": "node scripts/set-password.js",
     "test": "node --test"
