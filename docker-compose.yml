@@ -13,8 +13,8 @@ services:
       # Executado somente na primeira inicialização do volume
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     ports:
-      # Em produção, remova esta exposição: o banco só precisa da rede interna
-      - "5432:5432"
+      # Disponível apenas na máquina local; a API e o pgAdmin usam a rede interna.
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test:
         [
@@ -53,6 +53,22 @@ services:
     ports:
       - "3000:3000"
 
+  pgadmin:
+    image: dpage/pgadmin4:9
+    profiles: ["admin"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?Defina PGADMIN_DEFAULT_EMAIL no .env.docker}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Defina PGADMIN_DEFAULT_PASSWORD no .env.docker}
+    volumes:
+      - ./database/pgadmin-servers.json:/pgadmin4/servers.json:ro
+      - pgadmin_data:/var/lib/pgadmin
+    ports:
+      - "127.0.0.1:5050:80"
+
   # Frontend opcional: docker compose --profile full up -d --build
   web:
     profiles: ["full"]
@@ -68,3 +84,4 @@ services:
 
 volumes:
   pgdata:
+  pgadmin_data:

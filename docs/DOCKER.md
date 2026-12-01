@@ -6,20 +6,20 @@ Arquivos criados:
 |---|---|
 | `Dockerfile` | imagem da API (Node 22 Alpine, usuário sem privilégios, healthcheck) |
 | `.dockerignore` | evita enviar `node_modules`, `.env`, `.pgdata` e testes ao build |
-| `docker-compose.yml` | PostgreSQL 17 + API + frontend opcional (profile `full`) |
+| `docker-compose.yml` | PostgreSQL 17 + API + pgAdmin opcional (profile `admin`) + frontend (profile `full`) |
+| `database/pgadmin-servers.json` | registra automaticamente o banco no pgAdmin |
 | `.env.docker.example` | modelo de variáveis para o Compose |
 | `../helpDesk-frontend/Dockerfile` | build do Vite + Nginx |
 | `../helpDesk-frontend/nginx.conf` | SPA estática, cache e `/health` |
 
-> O Docker **não está instalado** nesta máquina no momento da criação destes
-> arquivos. A validação feita aqui foi de código, testes e configuração; o
-> `docker compose config/build` precisa ser executado em uma máquina com Docker.
+> A configuração foi validada com `docker compose config`. Para iniciar os
+> serviços e testar a conexão, o Docker Desktop precisa estar em execução.
 
 ## 1. Pré-requisitos
 
 - Docker Engine 24+ ou Docker Desktop.
 - Docker Compose v2 (`docker compose`, não `docker-compose`).
-- Portas livres: `3000` (API), `5432` (banco), `8080` (frontend opcional).
+- Portas livres: `3000` (API), `5432` (banco), `5050` (pgAdmin), `8080` (frontend opcional).
 
 ## 2. Subir banco + API
 
@@ -36,7 +36,43 @@ docker compose --env-file .env.docker ps
 docker compose --env-file .env.docker logs -f api
 ```
 
-Teste:
+## 3. Acessar o banco pelo pgAdmin 4
+
+O pgAdmin é iniciado separadamente e fica acessível apenas na própria máquina:
+
+```powershell
+docker compose --env-file .env.docker --profile admin up -d pgadmin
+```
+
+Abra <http://localhost:5050> e entre com `PGADMIN_DEFAULT_EMAIL` e
+`PGADMIN_DEFAULT_PASSWORD` do `.env.docker`. O servidor **HelpDesk PostgreSQL**
+já estará cadastrado. Ao conectar pela primeira vez, informe a senha
+`POSTGRES_PASSWORD` definida no mesmo arquivo e, se solicitado, escolha salvar
+a senha.
+
+O registro aponta para `db:5432` dentro da rede Docker. Se alterar
+`POSTGRES_DB` ou `POSTGRES_USER`, atualize também
+`database/pgadmin-servers.json`. A porta do pgAdmin e a do banco são vinculadas
+somente a `127.0.0.1`, não ficando acessíveis por outros computadores.
+
+### pgAdmin 4 instalado no Windows e banco local
+
+Para inspecionar o banco iniciado por `npm run db:local`, não é necessário
+iniciar o perfil `admin` do Docker. No pgAdmin, escolha **Register → Server** e
+use na aba **Connection**:
+
+| Campo | Valor |
+|---|---|
+| Host name/address | `127.0.0.1` |
+| Port | `5432` |
+| Maintenance database | `help360` |
+| Username | `postgres` |
+| Password | `postgres` |
+| SSL mode | `Disable` |
+
+Essas credenciais são apenas para desenvolvimento local.
+
+Teste a API:
 
 ```powershell
 curl.exe http://localhost:3000/health/live
@@ -53,7 +89,7 @@ Respostas esperadas:
 `/health` executa `select 1` no banco. Se o banco estiver fora, ele responde
 `503 {"ok":false,"db":false}`; `/health/live` continua respondendo `200`.
 
-## 3. Criar o primeiro administrador
+## 4. Criar o primeiro administrador
 
 O schema é aplicado automaticamente **na primeira** inicialização do volume.
 Depois, crie o usuário:
@@ -63,7 +99,7 @@ docker compose --env-file .env.docker exec api `
   node scripts/create-user.js "Administrador" admin@exemplo.com SenhaForte123 admin "Administrador"
 ```
 
-## 4. Frontend no Docker (opcional)
+## 5. Frontend no Docker (opcional)
 
 O frontend é outro repositório/pasta. O Compose usa `../helpDesk-frontend`
 como contexto.
@@ -82,7 +118,7 @@ Para publicar em produção, o mais comum é manter o frontend na Vercel e usar
 Docker apenas para API/banco, ou colocar um proxy com TLS (Caddy, Traefik ou
 Nginx) na frente dos containers.
 
-## 5. Dados, backup e restauração
+## 6. Dados, backup e restauração
 
 O volume `helpdesk_pgdata` guarda o banco. O `schema.sql` só roda quando o
 volume está vazio.
@@ -98,18 +134,17 @@ Get-Content backup.sql | docker compose --env-file .env.docker exec -T db psql -
 docker compose --env-file .env.docker down -v
 ```
 
-## 6. Atualizar após mudanças no código
+## 7. Atualizar após mudanças no código
 
 ```powershell
 git pull
 docker compose --env-file .env.docker up -d --build
 ```
 
-## 7. Segurança em produção
+## 8. Segurança em produção
 
 - Troque `POSTGRES_PASSWORD`; não use a senha padrão.
-- **Não** publique a porta `5432` em produção. Remova o bloco `ports` do serviço
-  `db` e deixe o banco acessível apenas na rede do Compose.
+- Em produção, não inicie o perfil `admin`; mantenha o pgAdmin fora da rede pública.
 - Mantenha `TRUST_PROXY=false` se a API estiver exposta diretamente. Se houver
   Nginx/Caddy/Traefik na frente, use `TRUST_PROXY=true` para o rate limit usar o
   IP real.
@@ -117,7 +152,7 @@ docker compose --env-file .env.docker up -d --build
 - Não versione `.env.docker` (já está no `.gitignore`).
 - Em produção com TLS, termine o HTTPS no proxy reverso e encaminhe para a API.
 
-## 8. Problemas comuns
+## 9. Problemas comuns
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
