@@ -108,11 +108,12 @@ Existe um orquestrador que inicia tudo junto e encerra tudo com `Ctrl+C`:
 node scripts/dev-all.js
 ```
 
-Por padrão ele espera o frontend na pasta **irmã** `../help360-frontend`. Você pode
+Por padrão ele espera o frontend na pasta **irmã** `../helpDesk-frontend` (com esse
+nome de pasta, mesmo que o repositório se chame `HelpDesk-front-end`). Você pode
 informar outros caminhos:
 
 ```powershell
-node scripts/dev-all.js "C:\caminho\HelpDesk-back-end" "C:\caminho\help360-frontend"
+node scripts/dev-all.js "C:\caminho\HelpDesk-back-end" "C:\caminho\helpDesk-frontend"
 ```
 
 No Windows também existe o `start-help360.bat`, mas ele contém caminhos fixos da
@@ -171,17 +172,19 @@ psql "postgresql://postgres:postgres@127.0.0.1:5432/help360" -f database/schema.
 ## Frontend (opcional)
 
 Esta API é consumida por um frontend separado (React + Vite). Clone-o como pasta
-irmã deste projeto:
+irmã deste projeto, com o nome `helpDesk-frontend`:
 
 ```powershell
 cd ..
-git clone <url-do-repositorio-do-frontend> help360-frontend
-cd help360-frontend
+git clone https://github.com/poliveira2006/HelpDesk-front-end.git helpDesk-frontend
+cd helpDesk-frontend
 npm install
 ```
 
 Depois rode `node scripts/dev-all.js` na pasta do backend para subir banco, API e
 frontend juntos, ou inicie o frontend com `npm run dev` no diretório dele.
+Instruções detalhadas estão no README do
+[HelpDesk-front-end](https://github.com/poliveira2006/HelpDesk-front-end).
 
 ## Scripts disponíveis
 

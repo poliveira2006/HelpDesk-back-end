@@ -8,7 +8,7 @@ const { spawn, execFileSync } = require('child_process');
 
 const BACKEND = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const FRONTEND = path.resolve(
-  process.argv[3] || path.join(BACKEND, '..', 'help360-frontend'),
+  process.argv[3] || path.join(BACKEND, '..', 'helpDesk-frontend'),
 );
 
 const isWin = process.platform === 'win32';
