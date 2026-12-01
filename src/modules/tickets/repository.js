@@ -60,19 +60,26 @@ function where(f, uid) {
   return { sql: w.join(' and '), p };
 }
 module.exports = (db) => ({
-  async stats(dias) {
+  // uid = null => visão global (equipe); uid => apenas tickets do próprio usuário
+  async stats(dias, uid = null) {
+    const own = uid ? '(t.responsavel_id=$1 or t.solicitante_id=$1)' : 'true';
+    const ownParams = uid ? [uid] : [];
     const [cnt, recentes] = await Promise.all([
       // totais gerais: o período selecionado afeta apenas a lista de recentes
       db.query(
         `select count(*) filter (where st.ativo)::int ativos, count(*) filter (where not st.ativo)::int resolvidos,
           count(*) filter (where st.ativo and t.previsao_solucao is not null and t.previsao_solucao < now())::int atrasados
-        from tickets t join status st on st.id=t.status_id`,
+        from tickets t join status st on st.id=t.status_id
+        where ${own}`,
+        ownParams,
       ),
       db.query(
         `select t.id, p.nome as prioridade, p.cor, t.titulo, t.alterado_em as "alteradoEm", t.criado_em as "criadoEm", st.nome as status
         from tickets t join prioridades p on p.id=t.prioridade_id join status st on st.id=t.status_id
-        where t.alterado_em >= now() - $1::int * interval '1 day' order by t.alterado_em desc limit 5`,
-        [dias],
+        where t.alterado_em >= now() - $1::int * interval '1 day'
+          ${uid ? 'and (t.responsavel_id=$2 or t.solicitante_id=$2)' : ''}
+        order by t.alterado_em desc limit 5`,
+        uid ? [dias, uid] : [dias],
       ),
     ]);
     return {
@@ -82,7 +89,7 @@ module.exports = (db) => ({
       recentes: recentes.rows,
     };
   },
-  resolutions: async () =>
+  resolutions: async (uid = null) =>
     (
       await db.query(
         `select to_char(g.mes, 'YYYY-MM') as mes, count(t.id)::int as total
@@ -94,8 +101,10 @@ module.exports = (db) => ({
            left join tickets t
              on t.resolvido_em >= g.mes
             and t.resolvido_em < g.mes + interval '1 month'
+            ${uid ? 'and (t.responsavel_id=$1 or t.solicitante_id=$1)' : ''}
           group by g.mes
           order by g.mes`,
+        uid ? [uid] : [],
       )
     ).rows,
   list: async (f, uid) => {

@@ -1,6 +1,6 @@
 module.exports = (svc) => ({
-  stats: (req) => svc.stats(req.query.dias),
-  resolutions: () => svc.resolutions(),
+  stats: (req) => svc.stats(req.query.dias, req.user),
+  resolutions: (req) => svc.resolutions(req.user),
   list: (req) => svc.list(req.query, req.user),
   exportCsv: async (req, reply) =>
     reply

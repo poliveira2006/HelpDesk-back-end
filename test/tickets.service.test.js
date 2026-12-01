@@ -203,14 +203,41 @@ test('exportCsv monta UTF-8 BOM, cabeçalho e escapa fórmulas/aspas', async () 
   assert.equal(await vazio.exportCsv({}, 1), '\ufeffid');
 });
 
-test('stats e resolutions delegam para o repositório', async () => {
+test('stats e resolutions: equipe vê global, demais veem só os próprios', async () => {
+  const chamadas = [];
   const svc = makeService(
     repo({
-      stats: async (dias) => ({ dias }),
-      resolutions: async () => [{ mes: '2026-01', total: 1 }],
+      stats: async (dias, uid) => {
+        chamadas.push(['stats', uid]);
+        return { dias, uid };
+      },
+      resolutions: async (uid) => {
+        chamadas.push(['resolutions', uid]);
+        return [{ mes: '2026-01', total: 1 }];
+      },
     }),
   );
 
-  assert.deepEqual(await svc.stats('7'), { dias: '7' });
-  assert.deepEqual(await svc.resolutions(), [{ mes: '2026-01', total: 1 }]);
+  // equipe => sem filtro (null = panorama global)
+  assert.deepEqual(await svc.stats('7', { id: 1, perfil: 'admin' }), {
+    dias: '7',
+    uid: null,
+  });
+  assert.deepEqual(await svc.resolutions({ id: 1, perfil: 'analista' }), [
+    { mes: '2026-01', total: 1 },
+  ]);
+
+  // usuário comum => restrito ao próprio id
+  assert.deepEqual(await svc.stats('7', { id: 42, perfil: 'usuario' }), {
+    dias: '7',
+    uid: 42,
+  });
+  await svc.resolutions({ id: 42, perfil: 'usuario' });
+
+  assert.deepEqual(chamadas, [
+    ['stats', null],
+    ['resolutions', null],
+    ['stats', 42],
+    ['resolutions', 42],
+  ]);
 });

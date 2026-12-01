@@ -8,8 +8,9 @@ const nf = () => new AppError(404, 'Ticket não encontrado');
 const deny = () => new AppError(403, 'Sem permissão');
 const isStaff = (u) => u && (u.perfil === 'analista' || u.perfil === 'admin');
 module.exports = (repo) => ({
-  stats: (dias) => repo.stats(dias),
-  resolutions: () => repo.resolutions(),
+  // equipe vê o panorama global; demais usuários veem apenas os próprios tickets
+  stats: (dias, user) => repo.stats(dias, isStaff(user) ? null : user.id),
+  resolutions: (user) => repo.resolutions(isStaff(user) ? null : user.id),
   list: async (f, user) => {
     const ff = isStaff(user) ? f : { ...f, scope: 'meus' }; // solicitante só vê os próprios tickets
     return {
