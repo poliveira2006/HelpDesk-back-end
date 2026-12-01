@@ -1,4 +1,5 @@
-// Orquestrador de desenvolvimento: sobe banco + API + frontend no MESMO terminal.
+// Orquestrador de desenvolvimento: sobe banco + API + frontend.
+// HELP360_DB_EXTERNAL=1 indica que o banco foi iniciado em outro terminal.
 // Uso: node scripts/dev-all.js [BACKEND] [FRONTEND]
 // Ctrl+C encerra tudo (banco, API e frontend) de uma vez.
 const path = require('path');
@@ -11,6 +12,9 @@ const FRONTEND = path.resolve(
 );
 
 const isWin = process.platform === 'win32';
+const externalDb = process.env.HELP360_DB_EXTERNAL === '1';
+// Porta do PostgreSQL já iniciado externamente (ex.: serviço instalado na 5433).
+const dbPort = Number(process.env.HELP360_DB_PORT) || 5432;
 const useColor =
   !!process.env.WT_SESSION ||
   (process.platform !== 'win32' && !!process.stdout.isTTY);
@@ -58,7 +62,9 @@ const killTree = (pid) => {
 const shutdown = (code = 0) => {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`\n${TAG.sys}Encerrando banco, API e frontend...`);
+  console.log(
+    `\n${TAG.sys}Encerrando ${externalDb ? 'API e frontend' : 'banco, API e frontend'}...`,
+  );
   for (const child of [...children]) killTree(child.pid);
   const t = setTimeout(() => process.exit(code), 5000);
   t.unref();
@@ -121,11 +127,17 @@ process.on('SIGHUP', () => shutdown(0));
   console.log(`${TAG.sys}Frontend: ${FRONTEND}`);
 
   // 1) Banco
-  console.log(`${TAG.sys}Subindo o banco...`);
-  spawnChild('db', 'npm', ['run', 'db:local'], BACKEND);
+  if (externalDb) {
+    console.log(
+      `${TAG.sys}Aguardando o PostgreSQL iniciado no terminal separado...`,
+    );
+  } else {
+    console.log(`${TAG.sys}Subindo o banco...`);
+    spawnChild('db', 'npm', ['run', 'db:local'], BACKEND);
+  }
   try {
-    await waitForPort(5432, '127.0.0.1', 120000);
-    console.log(`${TAG.sys}Banco pronto em 127.0.0.1:5432.`);
+    await waitForPort(dbPort, '127.0.0.1', 120000);
+    console.log(`${TAG.sys}Banco pronto em 127.0.0.1:${dbPort}.`);
   } catch {
     console.error(
       `${TAG.sys}O banco nao ficou pronto a tempo. Veja as linhas [db] acima.`,
@@ -155,7 +167,9 @@ process.on('SIGHUP', () => shutdown(0));
   console.log(`${TAG.sys}  Tudo no ar! Abra: http://localhost:5173`);
   console.log(`${TAG.sys}  Login: admin@exemplo.com / SenhaForte123`);
   console.log(
-    `${TAG.sys}  Para encerrar: Ctrl+C (encerra banco, API e frontend)`,
+    externalDb
+      ? `${TAG.sys}  Ctrl+C encerra API/frontend; use stop-help360.bat para parar o banco.`
+      : `${TAG.sys}  Para encerrar: Ctrl+C (encerra banco, API e frontend)`,
   );
   console.log(
     `${TAG.sys}============================================================\n`,

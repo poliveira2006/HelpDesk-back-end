@@ -12,6 +12,10 @@ set "BACKEND=C:\Users\poliveira\Downloads\helpDesk-backend"
 set "FRONTEND=C:\Users\poliveira\Downloads\helpDesk-frontend"
 set "PORT_API=3000"
 set "PORT_WEB=5173"
+REM Banco iniciado externamente: PostgreSQL 18 instalado (porta 5433).
+REM Define isto para o launcher NAO subir o PostgreSQL embutido (.pgdata).
+set "HELP360_DB_EXTERNAL=1"
+set "HELP360_DB_PORT=5433"
 REM ============================================================
 
 echo ============================================================
