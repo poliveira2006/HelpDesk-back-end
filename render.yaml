@@ -21,6 +21,13 @@ services:
         sync: false
       - key: DB_SSL
         value: "true"
+      # CA do provedor (arquivo .pem disponível no ambiente do Render) ou "system".
+      # Sem isso a API recusa iniciar em produção.
+      - key: DB_SSL_CA
+        sync: false
+      # Redis compartilhado para rate limit quando houver mais de uma instância.
+      - key: RATE_LIMIT_REDIS_URL
+        sync: false
       # URL pública do frontend (Vercel), ex.: https://helpdesk-web.vercel.app
       - key: APP_URL
         sync: false
@@ -28,7 +35,7 @@ services:
         sync: false
       # Render fica atrás de proxy; confia no X-Forwarded-For para o rate limit
       - key: TRUST_PROXY
-        value: "true"
+        value: "1"
       # E-mail via HTTPS (o free do Render bloqueia SMTP de saída)
       - key: RESEND_API_KEY
         sync: false

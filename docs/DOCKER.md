@@ -92,7 +92,14 @@ Respostas esperadas:
 ## 4. Criar o primeiro administrador
 
 O schema é aplicado automaticamente **na primeira** inicialização do volume.
-Depois, crie o usuário:
+As migrações numeradas **não** rodam sozinhas no Compose; aplique-as
+explicitamente sempre que houver uma nova:
+
+```powershell
+docker compose --env-file .env.docker exec api npm run db:migrate
+```
+
+Depois, crie o usuário (o perfil é obrigatório):
 
 ```powershell
 docker compose --env-file .env.docker exec api `
@@ -146,11 +153,16 @@ docker compose --env-file .env.docker up -d --build
 - Troque `POSTGRES_PASSWORD`; não use a senha padrão.
 - Em produção, não inicie o perfil `admin`; mantenha o pgAdmin fora da rede pública.
 - Mantenha `TRUST_PROXY=false` se a API estiver exposta diretamente. Se houver
-  Nginx/Caddy/Traefik na frente, use `TRUST_PROXY=true` para o rate limit usar o
-  IP real.
-- Use `DB_SSL=false` apenas no banco do próprio Compose. No Supabase, use `true`.
+  Nginx/Caddy/Traefik na frente, use `TRUST_PROXY=1` (ou o IP/CIDR do proxy) para
+  o rate limit usar o IP real sem confiar em qualquer hop.
+- O Compose é um ambiente local e roda com `NODE_ENV=development` para permitir
+  `DB_SSL=false`. A imagem de produção exige `NODE_ENV=production`, `DB_SSL=true`
+  e `DB_SSL_CA` apontando para a CA do provedor (ou `system`). Nunca use
+  `DB_SSL=false` em produção.
 - Não versione `.env.docker` (já está no `.gitignore`).
 - Em produção com TLS, termine o HTTPS no proxy reverso e encaminhe para a API.
+- A conta runtime da API não deve ser dona do schema; rode migrações com a conta
+  operacional (`MIGRATION_DATABASE_URL`).
 
 ## 9. Problemas comuns
 

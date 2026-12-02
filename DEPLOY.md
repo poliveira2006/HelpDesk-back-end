@@ -31,12 +31,33 @@ Navegador ──HTTPS──> Vercel (React/Vite estático)
 ## 1. Banco — Supabase
 
 1. Crie o projeto em <https://supabase.com> (guarde a senha do banco).
-2. SQL Editor → cole e execute `database/schema.sql`.
-3. Project Settings → Database → **Connection string** → aba **Session pooler**
-   (porta **5432**). É essa URL que vai no `DATABASE_URL`.
-   - Use 5432 porque a API é um processo longo (pool persistente).
-   - A 6543 (transaction pooler) é para ambientes serverless.
-4. Ative o keep-alive do projeto: o banco free pausa após ~7 dias sem atividade
+2. Project Settings → Database → **Connection string** → aba **Session pooler**
+   (porta **5432**). Use 5432 porque a API é um processo longo (pool persistente);
+   a 6543 (transaction pooler) é para ambientes serverless.
+3. Baixe a **CA do projeto** (Database → SSL Configuration) para um arquivo fora
+   do repositório, por exemplo `C:\certs\supabase-ca.pem`.
+4. Aplique o schema e as migrações com a conta operacional:
+
+   ```powershell
+   $env:MIGRATION_DATABASE_URL="postgresql://postgres.SEU_REF:SUA_SENHA@...:5432/postgres"
+   $env:DB_SSL="true"
+   $env:DB_SSL_CA="C:\certs\supabase-ca.pem"
+   npm run db:migrate
+   ```
+
+   Em banco novo, o runner aplica `database/schema.sql` como baseline e depois
+   as migrações numeradas. Em banco existente, aplica só o que falta.
+5. Crie a conta runtime de menor privilégio:
+
+   ```powershell
+   $env:DB_APP_USER="helpdesk_app"
+   $env:DB_APP_PASSWORD="uma-senha-forte-e-unica"
+   npm run db:setup-runtime-role
+   ```
+
+   A API usa essa conta em `DATABASE_URL`; a conta `postgres` fica só para
+   migrações/operação.
+6. Ative o keep-alive do projeto: o banco free pausa após ~7 dias sem atividade
    (basta abrir o painel para reativar).
 
 ## 2. API — Render
@@ -65,11 +86,13 @@ New → **Web Service** → repositório → configurações:
 |---|---|
 | `NODE_ENV` | `production` |
 | `JWT_SECRET` | segredo de 48+ bytes (o Blueprint gera sozinho) |
-| `DATABASE_URL` | Session pooler do Supabase (porta 5432) |
+| `DATABASE_URL` | Session pooler do Supabase (porta 5432) com a conta **runtime** |
 | `DB_SSL` | `true` |
+| `DB_SSL_CA` | caminho do arquivo da CA do Supabase no Render (ou `system`) |
+| `RATE_LIMIT_REDIS_URL` | Redis compartilhado se houver mais de uma instância |
 | `APP_URL` | `https://SEU-FRONT.vercel.app` |
 | `CORS_ORIGIN` | `https://SEU-FRONT.vercel.app` (separa por vírgula se precisar de mais de uma) |
-| `TRUST_PROXY` | `true` (Render fica atrás de proxy) |
+| `TRUST_PROXY` | `1` (Render fica atrás de um proxy) |
 | `RESEND_API_KEY` | chave do Resend (seção 4) |
 | `MAIL_FROM` | `HelpDesk <onboarding@resend.dev>` (ou seu domínio verificado) |
 
@@ -144,14 +167,18 @@ Resend quando `RESEND_API_KEY` existe (e mantém SMTP como fallback local).
 
 ## 5. Ajustes já aplicados no código
 
-- `src/app.js`: `trustProxy: true` — sem isso, atrás do proxy do Render o
-  rate limit de login (20/15 min) contaria todos os usuários como um único IP.
-- `src/shared/mail.js`: envio via Resend (HTTPS) com fallback para SMTP;
-  erro explícito quando nenhum provedor está configurado em produção.
-- `src/config/env.js`: novas variáveis `RESEND_API_KEY` e `MAIL_FROM`, além de
-  aviso no boot em produção sem provedor de e-mail.
-- `render.yaml`: Blueprint com build `npm ci --omit=dev` (não instala
-  `embedded-postgres`, que é só para desenvolvimento local).
+- `src/plugins/db.js`: TLS do PostgreSQL com `rejectUnauthorized: true` e CA
+  configurável em `DB_SSL_CA`; `DB_SSL=false` é recusado em produção.
+- `src/plugins/auth.js`: valida `token_version`, `ativo` e perfil atuais no
+  banco a cada requisição autenticada.
+- `src/modules/auth/repository.js`: reset de senha atômico e reemissão de link
+  invalidando os anteriores.
+- `src/plugins/limits.js`: rate limit por IP e por usuário, com Redis opcional.
+- `src/app.js`: `TRUST_PROXY=1` por padrão em produção (apenas o proxy real).
+- `scripts/migrate.js`: migrações SQL numeradas com `schema_migrations`.
+- `scripts/seed-demo.js`: bloqueado quando `NODE_ENV=production`.
+- `scripts/create-user.js`: perfil obrigatório.
+- `render.yaml`: Blueprint com build `npm ci --omit=dev` e variáveis de TLS.
 - `.env.example` atualizado.
 
 ## 6. Testes pós-deploy
@@ -170,12 +197,17 @@ curl.exe -i -X OPTIONS https://SUA-API.onrender.com/api/v1/auth/login `
 
 Checklist:
 
-- [ ] `database/schema.sql` executado no Supabase
+- [ ] `npm run db:migrate` aplicou o baseline e as migrações
+- [ ] `npm run db:setup-runtime-role` criou a conta de menor privilégio
+- [ ] `DATABASE_URL` usa a conta runtime; `MIGRATION_DATABASE_URL` não está no Render
+- [ ] `DB_SSL=true` e `DB_SSL_CA` apontam para a CA correta
 - [ ] `/health` responde `{"ok":true,"db":true}` com HTTPS
 - [ ] login funciona no frontend publicado
 - [ ] “Esqueci minha senha” gera e-mail (Resend) e o link abre o frontend
-- [ ] troca de senha autenticada funciona
+- [ ] troca de senha autenticada encerra a sessão e exige novo login
 - [ ] `CORS_ORIGIN` contém exatamente a URL do frontend (sem barra no fim)
+- [ ] nenhuma conta demo está ativa (`npm run disable-demo-users` se necessário)
+- [ ] `RATE_LIMIT_REDIS_URL` configurado se houver mais de uma instância
 - [ ] nenhum `.env` foi commitado
 
 ## 7. Domínio próprio

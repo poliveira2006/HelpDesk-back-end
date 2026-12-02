@@ -79,7 +79,8 @@ npm run create-user -- "Seu Nome" voce@exemplo.com SuaSenha123 admin "Administra
 ```
 
 - A senha precisa ter **8 caracteres ou mais**.
-- Perfis aceitos: `admin`, `analista` e `usuario` (padrão: `admin`).
+- O perfil é **obrigatório**: `admin`, `analista` ou `usuario`. Não há perfil
+  padrão (evita criar administrador por omissão).
 - O último parâmetro (cargo) é opcional.
 
 ### 7. (Opcional) Carregue dados de demonstração
@@ -129,11 +130,15 @@ necessário, `HELP360_DB_PORT`) antes de rodar o orquestrador.
 | `NODE_ENV` | não | `development` (padrão) ou `production` |
 | `PORT` | não | Porta da API (padrão `3000`) |
 | `JWT_SECRET` | **sim** | Assinatura dos tokens; mínimo de 16 caracteres |
-| `DATABASE_URL` | **sim** | String de conexão do PostgreSQL |
-| `DB_SSL` | não | `true` para Supabase/produção; `false` para banco local |
+| `DATABASE_URL` | **sim** | String de conexão da conta **runtime** (menor privilégio) |
+| `DB_SSL` | não | `true` em produção; `false` só é aceito fora de produção |
+| `DB_SSL_CA` | em produção | Arquivo PEM da CA do provedor, ou `system` para o trust store do SO |
+| `MIGRATION_DATABASE_URL` | não | Conta operacional usada apenas por `npm run db:migrate` |
+| `DB_APP_USER` / `DB_APP_PASSWORD` | não | Usados uma vez por `npm run db:setup-runtime-role` |
+| `RATE_LIMIT_REDIS_URL` | com >1 instância | Store compartilhado do rate limit |
 | `CORS_ORIGIN` | não | Origens permitidas, separadas por vírgula |
 | `APP_URL` | não | URL usada nos links de recuperação de senha |
-| `TRUST_PROXY` | não | `true` atrás de proxy reverso; `false` em local |
+| `TRUST_PROXY` | não | Nº de hops do proxy (ex.: `1`) ou IP/CIDR; `false` em local |
 | `RESEND_API_KEY` | não | Envio de e-mail via Resend (recomendado em produção) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | não | Alternativa de envio por SMTP |
 | `MAIL_FROM` | não | Remetente padrão dos e-mails |
@@ -144,13 +149,26 @@ Gere um `JWT_SECRET` forte com:
 node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 ```
 
-Para usar **Supabase** em vez do banco local, rode o `database/schema.sql` no SQL
-Editor do projeto e configure no `.env`:
+Para usar **Supabase** em vez do banco local, configure no `.env` as duas contas
+(operacional para migrar, runtime para a API) e a CA do projeto:
 
 ```env
-DATABASE_URL=postgresql://postgres.SEU_REF:SUA_SENHA@aws-0-REGIAO.pooler.supabase.com:5432/postgres
+MIGRATION_DATABASE_URL=postgresql://postgres.SEU_REF:SUA_SENHA@aws-0-REGIAO.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://helpdesk_app:SENHA_RUNTIME@aws-0-REGIAO.pooler.supabase.com:5432/postgres
 DB_SSL=true
+DB_SSL_CA=/caminho/para/supabase-ca.pem
 ```
+
+Depois:
+
+```powershell
+npm run db:migrate
+npm run db:setup-runtime-role   # requer DB_APP_USER e DB_APP_PASSWORD
+```
+
+O runner aplica `database/schema.sql` como baseline em banco novo e depois as
+migrações numeradas. Os detalhes estão em
+[database/migrations/README.md](database/migrations/README.md).
 
 Detalhes em [docs/SUPABASE.md](docs/SUPABASE.md).
 
@@ -158,8 +176,9 @@ Detalhes em [docs/SUPABASE.md](docs/SUPABASE.md).
 
 | Ação | Comando |
 | --- | --- |
-| Iniciar e aplicar o schema | `npm run db:local` |
+| Iniciar e aplicar schema + migrações | `npm run db:local` |
 | Encerrar | `npm run db:local:stop` |
+| Aplicar migrações pendentes | `npm run db:migrate` |
 | Recriar do zero | Pare o banco, apague `.pgdata` e rode `npm run db:local` de novo |
 
 Se você já tem um PostgreSQL instalado, pule o `db:local`, ajuste o `DATABASE_URL`
@@ -192,15 +211,19 @@ Instruções detalhadas estão no README do
 | --- | --- |
 | `npm run dev` | API em modo watch |
 | `npm start` | API em modo normal |
-| `npm run db:local` | Inicia o PostgreSQL local embutido e aplica o schema |
+| `npm run db:local` | Inicia o PostgreSQL local embutido e aplica schema + migrações |
 | `npm run db:local:stop` | Encerra o PostgreSQL local |
-| `npm run seed:demo` | Insere/atualiza dados fictícios |
+| `npm run db:migrate` | Aplica as migrações pendentes (conta operacional) |
+| `npm run db:setup-runtime-role` | Cria/atualiza a conta runtime de menor privilégio |
+| `npm run seed:demo` | Insere/atualiza dados fictícios (bloqueado em produção) |
+| `npm run disable-demo-users` | Desativa as contas de demonstração conhecidas |
 | `npm run dev:reset` | Libera a porta 3000 de processos órfãos e inicia a API |
 | `node scripts/dev-all.js` | Banco + API + frontend em um terminal |
-| `npm run create-user -- "Nome" email senha perfil "Cargo"` | Cria um usuário |
-| `npm run set-password -- email nova-senha` | Atualiza uma senha |
+| `npm run create-user -- "Nome" email senha perfil "Cargo"` | Cria um usuário (perfil obrigatório) |
+| `npm run set-password -- email nova-senha` | Atualiza uma senha e revoga sessões |
 | `npm run deploy:check` | Valida configuração e conexão antes do deploy |
 | `npm test` | Executa os testes unitários |
+| `npm run test:integration` | Executa testes com PostgreSQL real (owner/token/reset/limites) |
 
 ## Principais endpoints
 
@@ -239,25 +262,37 @@ Invoke-RestMethod -Uri http://localhost:3000/api/v1/tickets `
 ## Segurança
 
 - Senhas armazenadas como hash bcrypt.
-- Tokens JWT assinados por `JWT_SECRET`.
-- Sessões com validade de oito horas.
-- Perfis validados no backend.
-- Usuários comuns só consultam os próprios chamados.
-- Usuários comuns não alteram campos administrativos dos chamados.
-- Entradas validadas pelo Fastify.
-- Consultas SQL parametrizadas (sem interpolação direta).
-- CORS, Helmet e limite de requisições habilitados.
+- Tokens JWT assinados por `JWT_SECRET` com validade de oito horas.
+- `token_version` no JWT é conferida no banco a cada requisição autenticada:
+  troca de senha, reset, desativação e mudança de perfil revogam os tokens
+  imediatamente. O perfil usado na autorização é o do banco, não o da claim.
+- Reset de senha consome o token de forma condicional na mesma transação que
+  atualiza a senha; uso concorrente ou repetido falha.
+- Perfis validados no backend; usuários comuns só consultam os próprios
+  chamados e não alteram campos administrativos.
+- Entradas validadas pelo Fastify e consultas SQL parametrizadas.
+- CORS, Helmet e rate limit por IP e por usuário, incluindo exportação e
+  estatísticas. Use Redis (`RATE_LIMIT_REDIS_URL`) com mais de uma instância.
+- TLS do PostgreSQL sempre validado em produção (`DB_SSL_CA`).
+- Conta runtime sem DDL, separada da conta de migrações.
 - Recuperação de senha usa tokens aleatórios armazenados como hash.
-- Tabelas com RLS habilitado no schema para uso com Supabase.
+- Tabelas com RLS habilitado; a conta runtime recebe policies explícitas e a
+  autorização fina continua no serviço.
+- `seed:demo` recusa rodar com `NODE_ENV=production`.
+
+Checklist operacional, backup/restauração, rotação de credenciais e rollback:
+[docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Testes
 
 ```powershell
-npm test
+npm test                 # unitários, sem banco
+npm run test:integration # PostgreSQL real (embutido ou TEST_DATABASE_URL)
 ```
 
-A suíte cobre autenticação, permissões de chamados, geração de CSV e o repositório
-de usuários. Os testes usam repositórios falsos e não precisam de banco rodando.
+A suíte unitária cobre autenticação, permissões de chamados, geração de CSV e
+repositórios. A de integração cobre TLS inválido, revogação de JWT, reset
+concorrente, rate limit e privilégios da conta runtime. O CI executa as duas.
 
 ## Problemas comuns
 

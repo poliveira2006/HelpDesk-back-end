@@ -10,19 +10,29 @@ APIs PostgREST no frontend: apenas a conexão PostgreSQL da API.
 3. Guarde a senha do banco; ela será usada na `DATABASE_URL`.
 4. Espere o projeto ficar “Active”.
 
-## 2. Aplicar o schema
+## 2. Aplicar schema e migrações
 
-1. Abra **SQL Editor**.
-2. Cole o conteúdo de `database/schema.sql` e execute **uma vez**.
-3. Confirme em **Table Editor** que existem as 11 tabelas:
+1. Abra **SQL Editor** (opcional em banco novo) e execute `database/schema.sql`
+   **uma vez**; ou deixe o runner aplicar o baseline.
+2. Com a conta operacional no `.env`:
+
+   ```powershell
+   $env:MIGRATION_DATABASE_URL="postgresql://postgres.<REF>:<SENHA>@...:5432/postgres"
+   $env:DB_SSL="true"
+   $env:DB_SSL_CA="C:\certs\supabase-ca.pem"
+   npm run db:migrate
+   ```
+
+3. Confirme em **Table Editor** que existem as 11 tabelas da aplicação:
    `usuarios`, `tickets`, `ticket_mensagens`, `password_resets`,
    `prioridades`, `status`, `empresas`, `areas`, `sistemas`, `categorias`,
-   `classificacoes`.
-4. Confirme em **Database → Tables** que o RLS está habilitado (o script ativa
-   em todas as tabelas públicas).
+   `classificacoes` — além de `schema_migrations`, usada pelo runner.
+4. Confirme em **Database → Tables** que o RLS está habilitado em todas,
+   inclusive `schema_migrations`; o baseline e o runner ativam RLS.
+5. Crie a conta runtime com `npm run db:setup-runtime-role` (veja a seção 7).
 
-> O script não é uma migração incremental. Em um banco já existente, não rode
-> de novo sem revisar; ele usa `create table` sem `if not exists`.
+> Em banco existente, use apenas `npm run db:migrate`; ele registra o baseline e
+> aplica as migrações pendentes. Não rode `schema.sql` de novo.
 
 ## 3. Connection string correta
 
@@ -57,8 +67,12 @@ Use o resultado no lugar de `<SENHA_URL_ENCODED>`. Se a senha tiver `@`, `:`,
 ### Local (`.env`)
 
 ```dotenv
-DATABASE_URL=postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres
+# Conta operacional: só para npm run db:migrate / setup-runtime-role
+MIGRATION_DATABASE_URL=postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres
+# Conta runtime: usada pela API
+DATABASE_URL=postgresql://helpdesk_app:<SENHA_RUNTIME>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres
 DB_SSL=true
+DB_SSL_CA=C:\certs\supabase-ca.pem
 JWT_SECRET=<48+ bytes>
 APP_URL=http://localhost:5173
 CORS_ORIGIN=http://localhost:5173
@@ -72,12 +86,14 @@ MAIL_FROM="HelpDesk <onboarding@resend.dev>"
 | Variável | Valor |
 |---|---|
 | `NODE_ENV` | `production` |
-| `DATABASE_URL` | Session pooler (5432) |
+| `DATABASE_URL` | Session pooler (5432) com a conta runtime |
 | `DB_SSL` | `true` |
+| `DB_SSL_CA` | arquivo da CA do Supabase disponível no Render (ou `system`) |
+| `RATE_LIMIT_REDIS_URL` | Redis compartilhado se houver mais de uma instância |
 | `JWT_SECRET` | gerado pelo Render (`generateValue: true`) |
 | `APP_URL` | `https://seu-front.vercel.app` |
 | `CORS_ORIGIN` | `https://seu-front.vercel.app` (sem barra no fim) |
-| `TRUST_PROXY` | `true` |
+| `TRUST_PROXY` | `1` |
 | `RESEND_API_KEY` | chave do Resend |
 | `MAIL_FROM` | `HelpDesk <no-reply@seudominio.com>` |
 
@@ -115,12 +131,17 @@ start, mas não garante disponibilidade 24/7.
 ## 7. RLS e segurança
 
 - O schema habilita RLS em todas as tabelas públicas.
-- A API conecta com o usuário `postgres`, que ignora RLS; por isso o backend
-  continua funcionando.
+- A conta runtime da API recebe policies explícitas (`helpdesk_runtime_*`); a
+  autorização fina continua no serviço, que decide o que cada perfil pode ver.
+- Sem policies, a API pública do Supabase (chave `anon`) não lê nada. RLS é
+  defesa adicional, não substituto da autorização da API.
+- A API **não** usa a conta `postgres` em produção nem a chave `service_role`.
 - **Nunca** coloque `DATABASE_URL`, `service_role` ou a senha do banco no
   frontend. O frontend só fala com a API.
-- A chave `anon` do Supabase não é usada por este projeto.
-- Mantenha o RLS ligado: sem policies, a API pública do Supabase não lê nada.
+- A conta runtime não pode criar tabelas, alterar o schema, criar papéis ou
+  ignorar RLS.
+- Se uma migração criar novas tabelas, rode `npm run db:setup-runtime-role`
+  novamente para criar as policies e conceder os privilégios.
 
 ## 8. E-mail de recuperação
 
@@ -136,16 +157,17 @@ usa Supabase Auth.
 ## 9. Backup e restauração
 
 ```powershell
-# backup
+# backup (conta operacional; não versione o arquivo gerado)
 $env:PGPASSWORD="sua-senha"
 pg_dump "postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres" -f backup.sql
 
-# restaurar
-psql "postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres" -f backup.sql
+# restaurar em um banco de TESTE primeiro
+psql "postgresql://postgres.<REF_TESTE>:<SENHA>@.../postgres" -f backup.sql
 ```
 
-O plano free tem limites de armazenamento e não oferece PITR; faça backup antes
-de mudanças de schema.
+Confira a restauração com `select count(*)` nas tabelas principais e um login de
+teste. O plano free não oferece PITR; faça backup antes de mudanças de schema.
+Checklist completo em [OPERATIONS.md](OPERATIONS.md).
 
 ## 10. Problemas comuns
 
