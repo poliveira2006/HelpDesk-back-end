@@ -6,6 +6,7 @@ const path = require('path'),
 const EmbeddedPostgres = require('embedded-postgres').default;
 const { Client } = require('pg');
 const { gracefulExit } = require('exit-hook');
+const { migrate } = require('./lib/migrate');
 
 const PORT = 5432,
   DB = 'help360';
@@ -49,6 +50,15 @@ const ensureSchema = async () => {
     console.log('Schema aplicado em', DB);
   } else console.log('Schema já aplicado em', DB);
   await c.end();
+
+  const aplicadas = await migrate({
+    connectionString: `postgresql://postgres:postgres@127.0.0.1:${PORT}/${DB}`,
+    ssl: false,
+    log: (msg, version) =>
+      console.log(version ? `${msg} ${version}` : String(msg)),
+  });
+  if (aplicadas.length)
+    console.log(`${aplicadas.length} migração(ões) aplicada(s).`);
 };
 
 (async () => {

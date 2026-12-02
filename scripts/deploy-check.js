@@ -43,9 +43,31 @@ if (db) {
     avisos.push(
       `DATABASE_URL aponta para ${db.hostname} — em produção use o Supabase`,
     );
-  if (e.DB_SSL === 'false')
-    avisos.push('DB_SSL=false — o Supabase exige SSL');
+  if (e.NODE_ENV === 'production' && e.DB_SSL !== 'true') {
+    erros.push('DB_SSL deve ser true em produção (TLS validado)');
+  } else if (e.DB_SSL === 'false') {
+    avisos.push('DB_SSL=false — TLS desligado; aceito apenas em desenvolvimento');
+  }
+  if (e.NODE_ENV === 'production' && !e.DB_SSL_CA)
+    erros.push(
+      'DB_SSL_CA não definida — informe a CA do provedor ou DB_SSL_CA=system',
+    );
+  if (
+    e.DB_SSL_CA &&
+    e.DB_SSL_CA !== 'system' &&
+    !require('fs').existsSync(require('path').resolve(e.DB_SSL_CA))
+  )
+    erros.push(`DB_SSL_CA não encontrada: ${e.DB_SSL_CA}`);
 }
+
+if (e.NODE_ENV === 'production' && !e.RATE_LIMIT_REDIS_URL)
+  avisos.push(
+    'RATE_LIMIT_REDIS_URL não definida — limites valem por processo; use Redis com mais de uma instância',
+  );
+if (e.TRUST_PROXY === 'true')
+  avisos.push(
+    'TRUST_PROXY=true confia em qualquer hop; prefira TRUST_PROXY=1 ou o IP/CIDR do proxy',
+  );
 
 const cors = (e.CORS_ORIGIN || '')
   .split(',')

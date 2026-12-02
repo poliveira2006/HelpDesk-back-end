@@ -17,7 +17,9 @@ module.exports = async () => {
     // atrás do proxy do Render: confia no X-Forwarded-For para o rate limit
     // usar o IP real do cliente (senão todos compartilham o IP do proxy)
     trustProxy: env.trustProxy,
-    logger: env.isProd ? true : { transport: { target: 'pino-pretty' } },
+    logger: env.logPretty
+      ? { transport: { target: 'pino-pretty' } }
+      : true,
   });
 
   // Precisa ser registrado ANTES dos módulos: cada plugin herda o handler no
@@ -55,7 +57,7 @@ module.exports = async () => {
     origin: env.corsOrigin,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   });
-  await app.register(require('@fastify/rate-limit'), { global: false });
+  await app.register(require('./plugins/limits'));
   await app.register(require('./plugins/db'));
   await app.register(require('./plugins/auth'));
   // /health/live serve para liveness (não depende do banco); /health valida o

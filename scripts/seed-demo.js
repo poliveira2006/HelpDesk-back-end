@@ -1,6 +1,17 @@
 // Uso: npm run seed:demo
 // Insere usuários fictícios, chamados de exemplo e mensagens.
 // Pode ser executado várias vezes sem duplicar os registros.
+require('dotenv').config();
+
+// Nunca execute o seed em produção: ele instala credenciais conhecidas.
+// Não existe flag de exceção para isso.
+if (process.env.NODE_ENV === 'production') {
+  console.error(
+    'seed:demo bloqueado: NODE_ENV=production instala contas com senha conhecida.',
+  );
+  process.exit(1);
+}
+
 const bcrypt = require('bcryptjs');
 const connect = require('./lib/pg-client');
 

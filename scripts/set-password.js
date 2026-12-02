@@ -12,7 +12,7 @@ if (!email || !senha || senha.length < 8) {
 (async () => {
   const c = await connect();
   const { rowCount } = await c.query(
-    'update usuarios set senha_hash=$1 where email=$2',
+    'update usuarios set senha_hash=$1, token_version=token_version+1 where email=$2',
     [await bcrypt.hash(senha, 12), email.toLowerCase()],
   );
   console.log(

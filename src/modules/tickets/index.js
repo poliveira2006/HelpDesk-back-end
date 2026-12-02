@@ -1,3 +1,4 @@
+const env = require('../../config/env');
 const id = { type: 'integer', minimum: 1 },
   date = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
 const ids = (ks) => Object.fromEntries(ks.map((k) => [k, id]));
@@ -89,23 +90,51 @@ module.exports = async (app) => {
   const ctl = require('./controller')(
     require('./service')(require('./repository')(app.db)),
   );
+  const limit = (name, cfg) =>
+    app.rateLimitBoth({ name: `tickets-${name}`, ...cfg });
+
+  const statsLimit = limit('stats', env.rateLimits.stats);
+  const exportLimit = limit('export', env.rateLimits.export);
+  const listLimit = limit('list', env.rateLimits.list);
+  const writeLimit = limit('write', env.rateLimits.write);
+
   app.addHook('onRequest', app.authenticate);
   const staff = app.authorize('analista', 'admin');
-  app.get('/stats', { schema: { querystring: statsQuery } }, ctl.stats);
-  app.get('/stats/resolucoes', ctl.resolutions);
+  app.get(
+    '/stats',
+    { schema: { querystring: statsQuery }, preHandler: statsLimit },
+    ctl.stats,
+  );
+  app.get('/stats/resolucoes', { preHandler: statsLimit }, ctl.resolutions);
   app.get(
     '/export',
-    { schema: { querystring: query }, preHandler: staff },
+    { schema: { querystring: query }, preHandler: [staff, exportLimit] },
     ctl.exportCsv,
   );
-  app.get('/', { schema: { querystring: query } }, ctl.list);
-  app.get('/:id', { schema: { params } }, ctl.get);
-  app.post('/', { schema: { body: create } }, ctl.create);
-  app.put('/:id', { schema: { params, body: update } }, ctl.update);
-  app.delete('/:id', { schema: { params }, preHandler: staff }, ctl.remove);
+  app.get(
+    '/',
+    { schema: { querystring: query }, preHandler: listLimit },
+    ctl.list,
+  );
+  app.get(
+    '/:id',
+    { schema: { params }, preHandler: listLimit },
+    ctl.get,
+  );
+  app.post('/', { schema: { body: create }, preHandler: writeLimit }, ctl.create);
+  app.put(
+    '/:id',
+    { schema: { params, body: update }, preHandler: writeLimit },
+    ctl.update,
+  );
+  app.delete(
+    '/:id',
+    { schema: { params }, preHandler: [staff, writeLimit] },
+    ctl.remove,
+  );
   app.post(
     '/:id/trabalhar',
-    { schema: { params }, preHandler: staff },
+    { schema: { params }, preHandler: [staff, writeLimit] },
     ctl.work,
   );
 };
