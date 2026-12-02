@@ -1,4 +1,5 @@
 const mail = require('../../shared/mail');
+const env = require('../../config/env');
 module.exports = async (app) => {
   const ctl = require('./controller')(
     require('./service')(require('./repository')(app.db), {
@@ -7,7 +8,7 @@ module.exports = async (app) => {
       log: app.log,
     }),
   );
-  const rl = { rateLimit: { max: 20, timeWindow: '15 minutes' } };
+  const rl = { rateLimit: env.rateLimits.auth };
   const body = (props, required) => ({
     body: {
       type: 'object',

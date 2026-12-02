@@ -11,7 +11,7 @@ const repo = (over = {}) => ({
   findByEmail: async () => null,
   findById: async () => null,
   findByIdHash: async () => null,
-  setPassword: async () => {},
+  setPassword: async () => ({ rowCount: 1 }),
   createReset: async () => {},
   resetPassword: async () => null,
   ...over,
@@ -31,6 +31,7 @@ const user = async (senha = 'correta') => ({
   cargo: 'Analista',
   email: 'ana@exemplo.com',
   perfil: 'analista',
+  token_version: 0,
   senha_hash: await bcrypt.hash(senha, 4),
 });
 
@@ -58,7 +59,12 @@ test('login válido devolve token e usuário sem o hash da senha', async () => {
   const r = await svc.login({ email: 'ana@exemplo.com', senha: 'correta' });
 
   assert.equal(r.token, 'token-123');
-  assert.deepEqual(assinado, { id: 7, nome: 'Ana', perfil: 'analista' });
+  assert.deepEqual(assinado, {
+    id: 7,
+    nome: 'Ana',
+    perfil: 'analista',
+    tv: 0,
+  });
   assert.equal(r.user.email, 'ana@exemplo.com');
   assert.equal('senha_hash' in r.user, false);
 });
@@ -101,6 +107,7 @@ test('trocarSenha valida a senha atual e grava a nova com bcrypt', async () => {
     findByIdHash: async () => ({ id: 7, senhaHash: atual.senha_hash }),
     setPassword: async (id, hash) => {
       salvo = { id, hash };
+      return { rowCount: 1 };
     },
   });
 

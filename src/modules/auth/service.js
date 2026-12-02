@@ -14,7 +14,14 @@ module.exports = (repo, { sign, mail, log }) => ({
     if (!u || !senhaOk)
       throw new AppError(401, 'Usuário ou senha incorretos');
     return {
-      token: sign({ id: u.id, nome: u.nome, perfil: u.perfil }),
+      // token_version permite revogar todos os tokens do usuário sem estado
+      // extra no servidor (basta incrementar a coluna no banco).
+      token: sign({
+        id: u.id,
+        nome: u.nome,
+        perfil: u.perfil,
+        tv: u.token_version,
+      }),
       user: {
         id: u.id,
         nome: u.nome,
@@ -37,12 +44,15 @@ module.exports = (repo, { sign, mail, log }) => ({
       },
     };
   },
-  // confere a senha atual e grava a nova
+  // confere a senha atual e grava a nova; o token_version é incrementado no
+  // mesmo UPDATE, então todas as sessões antigas deixam de valer.
   async trocarSenha(userId, { senhaAtual, novaSenha }) {
     const u = await repo.findByIdHash(userId);
     if (!u || !(await bcrypt.compare(senhaAtual, u.senhaHash)))
       throw new AppError(401, 'Senha atual incorreta');
-    await repo.setPassword(userId, await bcrypt.hash(novaSenha, 12));
+    const r = await repo.setPassword(userId, await bcrypt.hash(novaSenha, 12));
+    if (!r || r.rowCount === 0)
+      throw new AppError(401, 'Usuário inativo. Faça login novamente');
   },
   async forgot({ email }) {
     const u = await repo.findByEmail(email);
