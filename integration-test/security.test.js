@@ -256,10 +256,19 @@ test('exportação autenticada respeita o limite por usuário', async () => {
   assert.ok(respostas[2].headers['retry-after']);
 });
 
-test('conta runtime funciona para DML mas não consegue alterar o schema', async () => {
+test('conta runtime só acessa as tabelas e operações necessárias', async () => {
   const user = 'helpdesk_app_test';
   const password = 'SenhaRuntimeForte123';
   await setupRuntimeRole(admin, { user, password });
+  const migrationPolicy = await admin.query(
+    `select 1
+       from pg_policies
+      where schemaname='public'
+        and tablename='schema_migrations'
+        and policyname=$1`,
+    [`helpdesk_runtime_${user}`],
+  );
+  assert.equal(migrationPolicy.rowCount, 0);
 
   const runtimeUrl = new URL(baseUrl);
   runtimeUrl.username = user;
@@ -293,6 +302,7 @@ test('conta runtime funciona para DML mas não consegue alterar o schema', async
         areaId: ids.area,
         sistemaId: ids.sistema,
         categoriaId: ids.categoria,
+        comentario: 'Mensagem criada pela conta runtime',
       },
       uid,
     );
@@ -308,6 +318,41 @@ test('conta runtime funciona para DML mas não consegue alterar o schema', async
     );
     assert.equal(await ticketRepo.remove(ticketId), 1);
 
+    const authService = require('../src/modules/auth/repository')(runtime);
+    await authService.createReset(uid, 'a'.repeat(64));
+    const reset = await authService.resetPassword(
+      'a'.repeat(64),
+      await bcrypt.hash('NovaSenha789', 4),
+    );
+    assert.ok(reset);
+
+    await assert.rejects(
+      runtime.query('select * from schema_migrations'),
+      (e) => e.code === '42501',
+    );
+    await assert.rejects(
+      runtime.query(
+        "insert into schema_migrations(version) values('runtime-must-not-write')",
+      ),
+      (e) => e.code === '42501',
+    );
+    await assert.rejects(
+      runtime.query("update usuarios set perfil='admin' where id=$1", [uid]),
+      (e) => e.code === '42501',
+    );
+    await assert.rejects(
+      runtime.query("update prioridades set nome='Alterado' where id=$1", [
+        ids.prioridade,
+      ]),
+      (e) => e.code === '42501',
+    );
+    await assert.rejects(
+      runtime.query(
+        "update usuarios set ativo=false where id=$1",
+        [uid],
+      ),
+      (e) => e.code === '42501',
+    );
     await assert.rejects(
       runtime.query('create table nao_pode (id int)'),
       (e) => e.code === '42501',

@@ -82,6 +82,8 @@ npm run create-user -- "Seu Nome" voce@exemplo.com SuaSenha123 admin "Administra
 - O perfil é **obrigatório**: `admin`, `analista` ou `usuario`. Não há perfil
   padrão (evita criar administrador por omissão).
 - O último parâmetro (cargo) é opcional.
+- Em produção, configure `MIGRATION_DATABASE_URL` com a conta operacional para
+  esse comando; não use a conexão runtime da API.
 
 ### 7. (Opcional) Carregue dados de demonstração
 
@@ -133,7 +135,7 @@ necessário, `HELP360_DB_PORT`) antes de rodar o orquestrador.
 | `DATABASE_URL` | **sim** | String de conexão da conta **runtime** (menor privilégio) |
 | `DB_SSL` | não | `true` em produção; `false` só é aceito fora de produção |
 | `DB_SSL_CA` | em produção | Arquivo PEM da CA do provedor, ou `system` para o trust store do SO |
-| `MIGRATION_DATABASE_URL` | não | Conta operacional usada apenas por `npm run db:migrate` |
+| `MIGRATION_DATABASE_URL` | não | Conta operacional para migrações e scripts administrativos; nunca usada pela API |
 | `DB_APP_USER` / `DB_APP_PASSWORD` | não | Usados uma vez por `npm run db:setup-runtime-role` |
 | `RATE_LIMIT_REDIS_URL` | com >1 instância | Store compartilhado do rate limit |
 | `CORS_ORIGIN` | não | Origens permitidas, separadas por vírgula |
@@ -274,7 +276,10 @@ Invoke-RestMethod -Uri http://localhost:3000/api/v1/tickets `
 - CORS, Helmet e rate limit por IP e por usuário, incluindo exportação e
   estatísticas. Use Redis (`RATE_LIMIT_REDIS_URL`) com mais de uma instância.
 - TLS do PostgreSQL sempre validado em produção (`DB_SSL_CA`).
-- Conta runtime sem DDL, separada da conta de migrações.
+- Conta runtime com grants explícitos por tabela, sem acesso a
+  `schema_migrations`, sem DDL e separada da conta operacional.
+- Novas tabelas não recebem grants runtime automaticamente; revise e rode
+  `npm run db:setup-runtime-role` após a migração.
 - Recuperação de senha usa tokens aleatórios armazenados como hash.
 - Tabelas com RLS habilitado; a conta runtime recebe policies explícitas e a
   autorização fina continua no serviço.

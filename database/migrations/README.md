@@ -9,6 +9,8 @@ MIGRATION_DATABASE_URL="postgresql://..." DB_SSL=true DB_SSL_CA=/caminho/ca.pem 
 Regras:
 
 - Use a conta **operacional** (dona do schema), nunca a conta runtime da API.
+- A conta runtime não recebe acesso a `schema_migrations`; preserve a separação
+  entre `MIGRATION_DATABASE_URL` e `DATABASE_URL`.
 - Cada arquivo roda em uma transação. Se falhar, o processo para e nada daquele
   arquivo é gravado.
 - O controle fica na tabela `schema_migrations`.

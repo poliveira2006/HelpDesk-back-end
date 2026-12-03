@@ -67,7 +67,7 @@ Use o resultado no lugar de `<SENHA_URL_ENCODED>`. Se a senha tiver `@`, `:`,
 ### Local (`.env`)
 
 ```dotenv
-# Conta operacional: só para npm run db:migrate / setup-runtime-role
+# Conta operacional: migrações, setup-runtime-role e scripts administrativos
 MIGRATION_DATABASE_URL=postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres
 # Conta runtime: usada pela API
 DATABASE_URL=postgresql://helpdesk_app:<SENHA_RUNTIME>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres
@@ -106,14 +106,17 @@ curl.exe https://SUA-API.onrender.com/health
 
 ## 5. Criar o primeiro admin no Supabase
 
-Aponte temporariamente o `.env` local para o Supabase **ou** use o Shell do
-Render (com as variáveis já configuradas):
+Use a conta operacional em `MIGRATION_DATABASE_URL`. O script de criação de
+usuários prefere essa variável; `DATABASE_URL` permanece reservada para a role
+runtime usada pela API.
 
 ```powershell
+$env:MIGRATION_DATABASE_URL="postgresql://postgres.<REF>:<SENHA_ENCODED>@aws-0-<REGIAO>.pooler.supabase.com:5432/postgres"
 npm run create-user -- "Administrador" admin@seudominio.com SenhaForte123 admin "Administrador"
 ```
 
-> Isso grava no banco de produção. Use senha forte e não versione o `.env`.
+> Isso grava no banco de produção. Use senha forte, execute em uma máquina
+> operacional confiável e não versione nem registre a URL de conexão.
 
 ## 6. Keep-alive e pausa do plano free
 
@@ -131,8 +134,15 @@ start, mas não garante disponibilidade 24/7.
 ## 7. RLS e segurança
 
 - O schema habilita RLS em todas as tabelas públicas.
-- A conta runtime da API recebe policies explícitas (`helpdesk_runtime_*`); a
-  autorização fina continua no serviço, que decide o que cada perfil pode ver.
+- A conta runtime recebe permissões explícitas somente nas tabelas usadas pela
+  API: leitura nos catálogos; leitura e atualização apenas de `senha_hash` e
+  `token_version` em `usuarios`; e os privilégios necessários em
+  `password_resets`, `tickets` e `ticket_mensagens`.
+- `schema_migrations` não recebe grants nem policy para a role runtime. A conta
+  operacional é a única que aplica migrações e acessa esse histórico.
+- Policies `helpdesk_runtime_*` são criadas somente nas tabelas permitidas. A
+  autorização por usuário e perfil continua nos serviços da API; essas policies
+  não substituem as regras de negócio.
 - Sem policies, a API pública do Supabase (chave `anon`) não lê nada. RLS é
   defesa adicional, não substituto da autorização da API.
 - A API **não** usa a conta `postgres` em produção nem a chave `service_role`.
@@ -140,8 +150,13 @@ start, mas não garante disponibilidade 24/7.
   frontend. O frontend só fala com a API.
 - A conta runtime não pode criar tabelas, alterar o schema, criar papéis ou
   ignorar RLS.
-- Se uma migração criar novas tabelas, rode `npm run db:setup-runtime-role`
-  novamente para criar as policies e conceder os privilégios.
+- Não há grants padrão para objetos futuros: uma tabela ou sequence nova fica
+  sem acesso runtime até ser revisada e incluída explicitamente no provisionador.
+  Depois de uma migração aprovada, rode `npm run db:setup-runtime-role` com a
+  conta operacional para reconciliar os grants.
+- `create-user`, `set-password` e `disable-demo-users` preferem
+  `MIGRATION_DATABASE_URL`; use a conta operacional para essas tarefas. Não
+  configure essa variável no processo da API.
 
 ## 8. E-mail de recuperação
 

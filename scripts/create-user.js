@@ -20,7 +20,10 @@ if (
 }
 
 (async () => {
-  const c = await connect();
+  const c = await connect({
+    connectionString:
+      process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
+  });
   await c.query(
     'insert into usuarios(nome,cargo,email,senha_hash,perfil) values($1,$2,$3,$4,$5)',
     [

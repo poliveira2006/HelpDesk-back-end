@@ -6,10 +6,12 @@ require('dotenv').config();
 const { Client } = require('pg');
 const { buildSsl } = require('../../src/config/db-ssl');
 
-module.exports = async () => {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL ausente');
+module.exports = async ({
+  connectionString = process.env.DATABASE_URL,
+} = {}) => {
+  if (!connectionString) throw new Error('String de conexão ausente');
   const c = new Client({
-    connectionString: process.env.DATABASE_URL,
+    connectionString,
     ssl: buildSsl(process.env),
     connectionTimeoutMillis: 10000,
   });

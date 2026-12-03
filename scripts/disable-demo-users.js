@@ -11,7 +11,10 @@ const EMAILS = [
 ];
 
 (async () => {
-  const c = await connect();
+  const c = await connect({
+    connectionString:
+      process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
+  });
   const { rowCount } = await c.query(
     'update usuarios set ativo=false where email = any($1) and ativo',
     [EMAILS],

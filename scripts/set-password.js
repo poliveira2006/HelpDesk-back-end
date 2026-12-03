@@ -10,7 +10,10 @@ if (!email || !senha || senha.length < 8) {
 }
 
 (async () => {
-  const c = await connect();
+  const c = await connect({
+    connectionString:
+      process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
+  });
   const { rowCount } = await c.query(
     'update usuarios set senha_hash=$1, token_version=token_version+1 where email=$2',
     [await bcrypt.hash(senha, 12), email.toLowerCase()],

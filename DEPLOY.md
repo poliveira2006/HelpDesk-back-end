@@ -126,15 +126,17 @@ de e-mail — apontando exatamente o que está faltando.
 
 ### Criar o primeiro admin
 
-Aponte o `.env` local para o **mesmo** banco do Supabase e rode (não precisa
-depender do Shell do Render):
+Execute de uma máquina operacional confiável, usando
+`MIGRATION_DATABASE_URL` no `.env` local. O comando prefere essa conexão à
+`DATABASE_URL`, que deve permanecer restrita à API:
 
 ```powershell
+$env:MIGRATION_DATABASE_URL="postgresql://operador:...@host:5432/banco"
 npm run create-user -- "Seu Nome" voce@dominio.com SenhaForte123 admin "Estagiário"
 ```
 
-> Cuidado: isso grava no banco de produção. Use senha forte e não versione o `.env`.
-> Alternativa: Render → Shell → mesmo comando.
+> Cuidado: isso grava no banco de produção. Use senha forte e não versione nem
+> compartilhe o `.env`. Não configure a credencial operacional no processo da API.
 
 ## 3. Frontend — Vercel
 
