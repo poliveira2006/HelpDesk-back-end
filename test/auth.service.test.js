@@ -12,6 +12,7 @@ const repo = (over = {}) => ({
   findById: async () => null,
   findByIdHash: async () => null,
   setPassword: async () => ({ rowCount: 1 }),
+  bumpTokenVersion: async () => ({ rowCount: 1 }),
   createReset: async () => {},
   resetPassword: async () => null,
   ...over,
@@ -98,6 +99,24 @@ test('me devolve o perfil ou 404 quando o usuário sumiu', async () => {
 
   assert.equal((await svc.me(7)).user.nome, 'Ana');
   await expectError(svc.me(99), 404, /não encontrado/);
+});
+
+test('logout incrementa token_version e devolve 401 se o usuário sumiu', async () => {
+  let incrementado;
+  const svc = service({
+    bumpTokenVersion: async (id) => {
+      incrementado = id;
+      return { rowCount: 1 };
+    },
+  });
+
+  await svc.logout(7);
+  assert.equal(incrementado, 7);
+
+  const inativo = service({
+    bumpTokenVersion: async () => ({ rowCount: 0 }),
+  });
+  await expectError(inativo.logout(7), 401, /Sessão inválida/);
 });
 
 test('trocarSenha valida a senha atual e grava a nova com bcrypt', async () => {

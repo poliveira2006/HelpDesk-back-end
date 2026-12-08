@@ -79,7 +79,10 @@ for (const o of cors)
   if (!o.startsWith('https://'))
     avisos.push(`CORS_ORIGIN com origem não-HTTPS: ${o}`);
 
-url('APP_URL', { https: true });
+// APP_URL é obrigatória em produção (links de recuperação de senha). Em
+// desenvolvimento a API usa http://localhost:5173 como padrão.
+if (e.NODE_ENV === 'production' || e.APP_URL)
+  url('APP_URL', { https: true });
 
 if (!e.RESEND_API_KEY && !e.SMTP_HOST)
   erros.push(

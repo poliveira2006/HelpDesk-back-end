@@ -34,6 +34,15 @@ const positiveInt = (value, fallback) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
+// Em desenvolvimento o frontend Vite roda em 5173. Em produção o deploy-check
+// exige APP_URL, porque o link de recuperação de senha aponta para o frontend.
+const appUrl = e.APP_URL || (isProd ? '' : 'http://localhost:5173');
+
+if (isProd && !appUrl)
+  console.warn(
+    '[mail] APP_URL ausente: o link de recuperação de senha ficará inválido',
+  );
+
 if (isProd && !e.RESEND_API_KEY && !e.SMTP_HOST)
   console.warn(
     '[mail] sem provedor configurado: defina RESEND_API_KEY (HTTPS) ou SMTP_*',
@@ -51,9 +60,13 @@ module.exports = {
   databaseUrl: e.DATABASE_URL,
   // Em produção exige DB_SSL=true + DB_SSL_CA (ou DB_SSL_CA=system).
   dbSsl: buildSsl(e),
+  dbPoolMax: positiveInt(e.DB_POOL_MAX, 10),
+  dbStatementTimeoutMs: positiveInt(e.DB_STATEMENT_TIMEOUT_MS, 30000),
+  dbConnectTimeoutMs: positiveInt(e.DB_CONNECT_TIMEOUT_MS, 5000),
+  dbConnectRetries: positiveInt(e.DB_CONNECT_RETRIES, 5),
   trustProxy: parseTrustProxy(e.TRUST_PROXY),
   logPretty: prettyLogs,
-  appUrl: e.APP_URL || 'http://localhost:3000',
+  appUrl,
   corsOrigin: (e.CORS_ORIGIN || '')
     .split(',')
     .map((s) => s.trim())
@@ -63,6 +76,12 @@ module.exports = {
     auth: {
       max: positiveInt(e.AUTH_RATE_LIMIT_MAX, 20),
       timeWindow: e.AUTH_RATE_LIMIT_WINDOW || '15 minutes',
+    },
+    // Limite por destinatário no /auth/forgot: evita email bombing mesmo com
+    // muitos IPs. O e-mail é normalizado e hasheado antes de virar chave.
+    forgotEmail: {
+      max: positiveInt(e.FORGOT_RATE_LIMIT_MAX, 3),
+      timeWindow: e.FORGOT_RATE_LIMIT_WINDOW || '1 hour',
     },
     export: {
       ipMax: positiveInt(e.EXPORT_RATE_LIMIT_IP_MAX, 20),

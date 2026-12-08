@@ -7,7 +7,8 @@ module.exports = async (db, fn) => {
     await c.query('COMMIT');
     return r;
   } catch (e) {
-    await c.query('ROLLBACK');
+    // Uma falha no ROLLBACK não deve esconder o erro original da operação.
+    await c.query('ROLLBACK').catch(() => {});
     throw e;
   } finally {
     c.release();

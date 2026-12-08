@@ -34,6 +34,19 @@ module.exports = fp(async (app) => {
       ),
   });
 
+  // Mesma resposta (headers + formato de erro) para todas as camadas de limite.
+  const exceeded = (
+    reply,
+    { ttlInSeconds },
+    max,
+    message = 'Muitas requisições. Tente novamente em instantes.',
+  ) => {
+    reply.header('retry-after', ttlInSeconds);
+    reply.header('x-ratelimit-limit', max);
+    reply.header('x-ratelimit-remaining', 0);
+    throw new AppError(429, message);
+  };
+
   app.decorate(
     'rateLimitBoth',
     ({ name, ipMax, userMax, timeWindow }) => {
@@ -63,14 +76,21 @@ module.exports = fp(async (app) => {
         for (const { limiter, max } of limites) {
           const r = await limiter(req);
           if (!r.isExceeded) continue;
-          reply.header('retry-after', r.ttlInSeconds);
-          reply.header('x-ratelimit-limit', max);
-          reply.header('x-ratelimit-remaining', 0);
-          throw new AppError(
-            429,
-            'Muitas requisições. Tente novamente em instantes.',
-          );
+          exceeded(reply, r, max);
         }
+      };
+    },
+  );
+
+  // Limite por chave arbitrária (ex.: e-mail normalizado). Roda como
+  // preHandler porque depende do corpo já validado.
+  app.decorate(
+    'rateLimitByKey',
+    ({ max, timeWindow, keyGenerator, message }) => {
+      const limiter = app.createRateLimit({ max, timeWindow, keyGenerator });
+      return async (req, reply) => {
+        const r = await limiter(req);
+        if (r.isExceeded) exceeded(reply, r, max, message);
       };
     },
   );

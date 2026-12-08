@@ -45,6 +45,10 @@ async function send(to, subject, text) {
 module.exports = {
   sendReset: async (to, token) => {
     if (!to || !token) return null;
+    if (!env.appUrl)
+      throw new Error(
+        'APP_URL não configurada para montar o link de recuperação de senha',
+      );
     const link = `${env.appUrl}/#/redefinir-senha?token=${token}`;
     return send(
       to,

@@ -39,6 +39,13 @@ module.exports = (db) => ({
       'update usuarios set senha_hash=$2, token_version=token_version+1 where id=$1 and ativo',
       [uid, senhaHash],
     ),
+  // Logout explícito: incrementar token_version revoga imediatamente todos os
+  // JWTs emitidos para o usuário.
+  bumpTokenVersion: (uid) =>
+    db.query(
+      'update usuarios set token_version=token_version+1 where id=$1 and ativo',
+      [uid],
+    ),
   // Ao emitir um novo link, os links anteriores do mesmo usuário deixam de valer.
   createReset: (uid, hash) =>
     tx(db, async (c) => {

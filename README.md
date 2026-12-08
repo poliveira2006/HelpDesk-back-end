@@ -131,15 +131,21 @@ necessário, `HELP360_DB_PORT`) antes de rodar o orquestrador.
 | --- | --- | --- |
 | `NODE_ENV` | não | `development` (padrão) ou `production` |
 | `PORT` | não | Porta da API (padrão `3000`) |
-| `JWT_SECRET` | **sim** | Assinatura dos tokens; mínimo de 16 caracteres |
+| `JWT_SECRET` | **sim** | Assinatura dos tokens; mínimo de 16 caracteres (32 em produção) |
 | `DATABASE_URL` | **sim** | String de conexão da conta **runtime** (menor privilégio) |
 | `DB_SSL` | não | `true` em produção; `false` só é aceito fora de produção |
 | `DB_SSL_CA` | em produção | Arquivo PEM da CA do provedor, ou `system` para o trust store do SO |
+| `DB_POOL_MAX` | não | Máximo de conexões do pool por instância (padrão `10`) |
+| `DB_STATEMENT_TIMEOUT_MS` | não | Tempo máximo de uma query no banco (padrão `30000`) |
+| `DB_CONNECT_TIMEOUT_MS` | não | Tempo máximo para abrir conexão (padrão `5000`) |
+| `DB_CONNECT_RETRIES` | não | Tentativas de conexão na subida da API (padrão `5`) |
 | `MIGRATION_DATABASE_URL` | não | Conta operacional para migrações e scripts administrativos; nunca usada pela API |
 | `DB_APP_USER` / `DB_APP_PASSWORD` | não | Usados uma vez por `npm run db:setup-runtime-role` |
 | `RATE_LIMIT_REDIS_URL` | com >1 instância | Store compartilhado do rate limit |
+| `FORGOT_RATE_LIMIT_MAX` | não | Solicitações de recuperação por e-mail (padrão `3`) |
+| `FORGOT_RATE_LIMIT_WINDOW` | não | Janela do limite por e-mail (padrão `1 hour`) |
 | `CORS_ORIGIN` | não | Origens permitidas, separadas por vírgula |
-| `APP_URL` | não | URL usada nos links de recuperação de senha |
+| `APP_URL` | em produção | URL do frontend usada nos links de recuperação de senha |
 | `TRUST_PROXY` | não | Nº de hops do proxy (ex.: `1`) ou IP/CIDR; `false` em local |
 | `RESEND_API_KEY` | não | Envio de e-mail via Resend (recomendado em produção) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | não | Alternativa de envio por SMTP |
@@ -235,6 +241,7 @@ O prefixo padrão é `/api/v1`.
 | --- | --- | --- |
 | `POST` | `/auth/login` | Autenticar usuário |
 | `GET` | `/auth/me` | Obter usuário autenticado |
+| `POST` | `/auth/logout` | Revogar imediatamente todos os tokens do usuário |
 | `POST` | `/auth/trocar-senha` | Trocar senha atual |
 | `POST` | `/auth/forgot` | Solicitar recuperação de senha |
 | `POST` | `/auth/reset` | Redefinir senha pelo token |
@@ -265,6 +272,8 @@ Invoke-RestMethod -Uri http://localhost:3000/api/v1/tickets `
 
 - Senhas armazenadas como hash bcrypt.
 - Tokens JWT assinados por `JWT_SECRET` com validade de oito horas.
+- `POST /auth/logout` incrementa `token_version` e revoga todos os tokens do
+  usuário imediatamente.
 - `token_version` no JWT é conferida no banco a cada requisição autenticada:
   troca de senha, reset, desativação e mudança de perfil revogam os tokens
   imediatamente. O perfil usado na autorização é o do banco, não o da claim.
@@ -274,7 +283,9 @@ Invoke-RestMethod -Uri http://localhost:3000/api/v1/tickets `
   chamados e não alteram campos administrativos.
 - Entradas validadas pelo Fastify e consultas SQL parametrizadas.
 - CORS, Helmet e rate limit por IP e por usuário, incluindo exportação e
-  estatísticas. Use Redis (`RATE_LIMIT_REDIS_URL`) com mais de uma instância.
+  estatísticas. O `/auth/forgot` também tem limite por destinatário (hash do
+  e-mail normalizado), que não é contornado trocando de IP. Use Redis
+  (`RATE_LIMIT_REDIS_URL`) com mais de uma instância.
 - TLS do PostgreSQL sempre validado em produção (`DB_SSL_CA`).
 - Conta runtime com grants explícitos por tabela, sem acesso a
   `schema_migrations`, sem DDL e separada da conta operacional.

@@ -166,6 +166,107 @@ test('JWT antigo recebe 401 após troca de perfil, desativação e senha', async
   await loginToken(email, 'NovaSenha456');
 });
 
+test('logout revoga o token atual imediatamente', async () => {
+  const email = 'logout@exemplo.com';
+  await createUser({ email, perfil: 'usuario' });
+  const t = await loginToken(email);
+
+  const logout = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/logout',
+    headers: bearer(t),
+  });
+  assert.equal(logout.statusCode, 200, logout.body);
+  assert.equal((await me(t)).statusCode, 401);
+
+  // O usuário continua podendo autenticar novamente.
+  await loginToken(email);
+});
+
+test('forgot limita por e-mail normalizado mesmo vindo de IPs diferentes', async () => {
+  // Endereço inexistente: o limite precisa valer igualmente para não revelar
+  // quem tem conta e para o teste não disparar e-mail de verdade.
+  const email = 'recuperacao-limite@exemplo.com';
+
+  const pedir = (valor, remoteAddress) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot',
+      payload: { email: valor },
+      remoteAddress,
+    });
+
+  // A primeira chamada usa outra caixa; o limite normaliza antes de contar.
+  // IPs diferentes não escapam do limite porque a chave é o e-mail.
+  for (let i = 1; i <= 3; i++) {
+    const r = await pedir(
+      i === 1 ? 'RECUPERACAO-LIMITE@EXEMPLO.COM' : email,
+      `10.0.0.${i}`,
+    );
+    assert.equal(r.statusCode, 200, r.body);
+  }
+
+  const bloqueado = await pedir(email, '10.0.0.99');
+  assert.equal(bloqueado.statusCode, 429, bloqueado.body);
+  assert.ok(bloqueado.headers['retry-after']);
+  assert.match(bloqueado.json().erro, /Muitas solicitações/);
+
+  // Um endereço diferente continua liberado.
+  const outro = await pedir('outra-conta@exemplo.com', '10.0.0.100');
+  assert.equal(outro.statusCode, 200, outro.body);
+});
+
+test('criação e assunção usam as chaves de status configuradas', async () => {
+  const email = 'status@exemplo.com';
+  await createUser({ email, perfil: 'analista' });
+  const t = await loginToken(email);
+  const ids = (
+    await admin.query(`
+      select (select id from prioridades order by id limit 1) as prioridade,
+             (select id from empresas order by id limit 1) as empresa,
+             (select id from areas order by id limit 1) as area,
+             (select id from sistemas order by id limit 1) as sistema,
+             (select id from categorias order by id limit 1) as categoria
+    `)
+  ).rows[0];
+
+  const criado = await app.inject({
+    method: 'POST',
+    url: '/api/v1/tickets',
+    headers: bearer(t),
+    payload: {
+      titulo: 'Ticket com status estável',
+      descricao: 'Valida a chave dos status padrão',
+      prioridadeId: ids.prioridade,
+      empresaId: ids.empresa,
+      areaId: ids.area,
+      sistemaId: ids.sistema,
+      categoriaId: ids.categoria,
+    },
+  });
+  assert.equal(criado.statusCode, 201, criado.body);
+  const id = criado.json().id;
+
+  const abertura = await admin.query(
+    'select s.chave from tickets t join status s on s.id=t.status_id where t.id=$1',
+    [id],
+  );
+  assert.equal(abertura.rows[0].chave, 'aberto');
+
+  const trabalho = await app.inject({
+    method: 'POST',
+    url: `/api/v1/tickets/${id}/trabalhar`,
+    headers: bearer(t),
+  });
+  assert.equal(trabalho.statusCode, 200, trabalho.body);
+
+  const andamento = await admin.query(
+    'select s.chave from tickets t join status s on s.id=t.status_id where t.id=$1',
+    [id],
+  );
+  assert.equal(andamento.rows[0].chave, 'em_andamento');
+});
+
 test('reset de senha é atômico, rejeita reuso e chamadas concorrentes', async () => {
   const email = 'reset@exemplo.com';
   const id = await createUser({ email });

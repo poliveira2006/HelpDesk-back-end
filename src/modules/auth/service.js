@@ -44,6 +44,11 @@ module.exports = (repo, { sign, mail, log }) => ({
       },
     };
   },
+  async logout(userId) {
+    const r = await repo.bumpTokenVersion(userId);
+    if (!r || r.rowCount === 0)
+      throw new AppError(401, 'Sessão inválida. Faça login novamente');
+  },
   // confere a senha atual e grava a nova; o token_version é incrementado no
   // mesmo UPDATE, então todas as sessões antigas deixam de valer.
   async trocarSenha(userId, { senhaAtual, novaSenha }) {
