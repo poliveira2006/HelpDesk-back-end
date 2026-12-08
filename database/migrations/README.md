@@ -18,6 +18,9 @@ Regras:
   migrações pendentes.
 - Em banco que já existe, o runner registra o baseline e aplica apenas as
   migrações pendentes.
+- A migração `004` tenta habilitar `pg_trgm` para índices de busca textual. Se a
+  conta operacional não puder criar a extensão, os índices GIN são ignorados e a
+  busca continua funcionando sem essa otimização.
 - Nunca edite uma migração já aplicada em produção; crie a próxima.
 - Para reverter, prefira restaurar um backup ou escrever uma migração nova. Um
   rollback manual deve ser documentado no chamado de operação.

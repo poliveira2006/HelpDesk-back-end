@@ -1,9 +1,13 @@
 const tx = require('../../shared/tx');
+const AppError = require('../../shared/AppError');
+const { SELECT_COLUMNS } = require('./columns');
 const FROM = `from tickets t join prioridades p on p.id=t.prioridade_id join status st on st.id=t.status_id join empresas e on e.id=t.empresa_id
  join sistemas si on si.id=t.sistema_id join categorias c on c.id=t.categoria_id join usuarios sol on sol.id=t.solicitante_id
  left join usuarios r on r.id=t.responsavel_id left join classificacoes cl on cl.id=t.classificacao_id`;
-const COLS = `t.id, p.nome as prioridade, p.cor, t.titulo, t.criado_em as "criadoEm", t.alterado_em as "alteradoEm", t.previsao_solucao as "previsaoSolucao",
- si.nome as sistema, st.nome as status, c.nome as categoria, e.nome as empresa, r.nome as responsavel, sol.nome as solicitante, cl.nome as classificacao, t.resolvido_em as "resolvidoEm"`;
+// A contagem não precisa dos joins usados apenas para montar as colunas de
+// exibição; todos os filtros referenciam tickets (t) ou status (st).
+const COUNT_FROM =
+  'from tickets t join status st on st.id=t.status_id';
 const IDS = {
   prioridade: 'prioridade_id',
   status: 'status_id',
@@ -30,6 +34,18 @@ const UPD = {
   classificacaoId: 'classificacao_id',
   previsaoSolucao: 'previsao_solucao',
 };
+
+// Resolve o status por uma chave estável, em vez de depender da ordem de
+// inserção ou do nome exibido. Se o catálogo estiver incompleto, a falha fica
+// explícita em vez de virar uma violação de NOT NULL no banco.
+async function statusId(queryable, chave) {
+  const { rows } = await queryable.query(
+    'select id from status where chave=$1 order by id limit 1',
+    [chave],
+  );
+  if (!rows[0]) throw new AppError(500, `Status "${chave}" não configurado`);
+  return rows[0].id;
+}
 
 function where(f, uid) {
   const p = [],
@@ -111,9 +127,9 @@ module.exports = (db) => ({
     const { sql, p } = where(f, uid);
     // paginação entra como parâmetro: sem interpolar valores na query
     const [cnt, rows] = await Promise.all([
-      db.query(`select count(*)::int total ${FROM} where ${sql}`, p),
+      db.query(`select count(*)::int total ${COUNT_FROM} where ${sql}`, p),
       db.query(
-        `select ${COLS} ${FROM} where ${sql} order by t.id desc limit $${p.length + 1} offset $${p.length + 2}`,
+        `select ${SELECT_COLUMNS} ${FROM} where ${sql} order by t.id desc limit $${p.length + 1} offset $${p.length + 2}`,
         [...p, f.pageSize, (f.page - 1) * f.pageSize],
       ),
     ]);
@@ -123,7 +139,7 @@ module.exports = (db) => ({
     const { sql, p } = where(f, uid);
     return (
       await db.query(
-        `select ${COLS} ${FROM} where ${sql} order by t.id desc limit 10000`,
+        `select ${SELECT_COLUMNS} ${FROM} where ${sql} order by t.id desc limit 10000`,
         p,
       )
     ).rows;
@@ -132,7 +148,7 @@ module.exports = (db) => ({
     (
       await db.query(
         `select t.descricao, t.prioridade_id as "prioridadeId", t.status_id as "statusId", t.responsavel_id as "responsavelId", t.solicitante_id as "solicitanteId",
-          (select nome from areas where id=t.area_id) as area, t.relacionados, ${COLS} ${FROM} where t.id=$1`,
+          (select nome from areas where id=t.area_id) as area, t.relacionados, ${SELECT_COLUMNS} ${FROM} where t.id=$1`,
         [id],
       )
     ).rows[0],
@@ -145,14 +161,16 @@ module.exports = (db) => ({
     ).rows,
   create: (b, uid) =>
     tx(db, async (c) => {
+      const status = await statusId(c, 'aberto');
       const id = (
         await c.query(
           `insert into tickets(titulo,descricao,prioridade_id,status_id,empresa_id,area_id,sistema_id,categoria_id,solicitante_id,responsavel_id,previsao_solucao)
-      values($1,$2,$3,(select id from status order by id limit 1),$4,$5,$6,$7,$8,$9,now()+interval '7 days') returning id`,
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+interval '7 days') returning id`,
           [
             b.titulo,
             b.descricao,
             b.prioridadeId,
+            status,
             b.empresaId,
             b.areaId,
             b.sistemaId,
@@ -197,17 +215,19 @@ module.exports = (db) => ({
     }),
   remove: async (id) =>
     (await db.query('delete from tickets where id=$1', [id])).rowCount,
-  assign: async (id, uid) =>
-    (
+  assign: async (id, uid) => {
+    const status = await statusId(db, 'em_andamento');
+    return (
       await db.query(
         `update tickets
             set responsavel_id=$2,
-                status_id=(select id from status where nome='Em andamento' limit 1),
+                status_id=$3,
                 resolvido_em=null,
                 alterado_em=now()
           where id=$1
           returning id, titulo`,
-        [id, uid],
+        [id, uid, status],
       )
-    ).rows[0],
+    ).rows[0];
+  },
 });

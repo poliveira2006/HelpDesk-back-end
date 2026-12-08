@@ -154,7 +154,13 @@ const demoTickets = [
 ];
 
 (async () => {
-  const c = await connect();
+  // O seed grava usuários e mensagens, então precisa da conta operacional. A
+  // conta runtime da API não tem INSERT/UPDATE em usuarios nem DELETE em
+  // ticket_mensagens (menor privilégio).
+  const c = await connect({
+    connectionString:
+      process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
+  });
   try {
     await c.query('begin');
     const passwordHash = await bcrypt.hash('Demo1234', 12);

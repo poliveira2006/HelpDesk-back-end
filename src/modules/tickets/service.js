@@ -1,4 +1,5 @@
 const AppError = require('../../shared/AppError');
+const { EXPORT_COLUMNS } = require('./columns');
 const cell = (v) => {
   v = v instanceof Date ? v.toISOString() : String(v ?? '');
   if (/^[=+\-@]/.test(v)) v = "'" + v;
@@ -20,13 +21,14 @@ module.exports = (repo) => ({
     };
   },
   async exportCsv(f, uid) {
-    const rows = await repo.exportRows(f, uid),
-      cols = Object.keys(rows[0] || { id: 0 });
+    const rows = await repo.exportRows(f, uid);
+    // O cabeçalho vem da lista fixa de colunas: uma exportação sem resultados
+    // continua tendo todas as colunas, em vez de apenas "id".
     return (
       '\ufeff' +
       [
-        cols.join(';'),
-        ...rows.map((r) => cols.map((c) => cell(r[c])).join(';')),
+        EXPORT_COLUMNS.join(';'),
+        ...rows.map((r) => EXPORT_COLUMNS.map((c) => cell(r[c])).join(';')),
       ].join('\r\n')
     );
   },

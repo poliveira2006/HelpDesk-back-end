@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const makeService = require('../src/modules/tickets/service');
+const { EXPORT_COLUMNS } = require('../src/modules/tickets/columns');
 const AppError = require('../src/shared/AppError');
 
 const admin = { id: 1, perfil: 'admin' };
@@ -175,16 +176,26 @@ test('work atribui o ticket ao usuário ou devolve 404', async () => {
   await expectError(vazio.work(99, 7), 404, /não encontrado/);
 });
 
-test('exportCsv monta UTF-8 BOM, cabeçalho e escapa fórmulas/aspas', async () => {
+test('exportCsv monta UTF-8 BOM, cabeçalho completo e escapa fórmulas/aspas', async () => {
   const svc = makeService(
     repo({
       exportRows: async () => [
         {
           id: 1,
+          prioridade: 'Alta',
+          cor: '#ed5565',
           titulo: 'A;B',
           criadoEm: new Date('2026-01-02T03:04:05.000Z'),
-          obs: '=1+1',
-          quote: 'diz "oi"',
+          alteradoEm: null,
+          previsaoSolucao: null,
+          sistema: 'ERP',
+          status: 'Aberto',
+          categoria: 'Erro',
+          empresa: 'Matriz',
+          responsavel: null,
+          solicitante: 'Ana',
+          classificacao: 'Incidente',
+          resolvidoEm: null,
         },
       ],
     }),
@@ -193,14 +204,26 @@ test('exportCsv monta UTF-8 BOM, cabeçalho e escapa fórmulas/aspas', async () 
   const csv = await svc.exportCsv({}, 1);
   assert.ok(csv.startsWith('\ufeff'));
   const linhas = csv.slice(1).split('\r\n');
-  assert.equal(linhas[0], 'id;titulo;criadoEm;obs;quote');
+  assert.equal(linhas[0], EXPORT_COLUMNS.join(';'));
   assert.ok(linhas[1].includes('"A;B"'));
   assert.ok(linhas[1].includes('"2026-01-02T03:04:05.000Z"'));
-  assert.ok(linhas[1].includes('"\'=1+1"'));
-  assert.ok(linhas[1].includes('"diz ""oi"""'));
+
+  const formula = makeService(
+    repo({
+      exportRows: async () => [
+        { id: 1, titulo: '=1+1', solicitante: 'diz "oi"' },
+      ],
+    }),
+  );
+  const csvFormula = await formula.exportCsv({}, 1);
+  assert.ok(csvFormula.includes('"\'=1+1"'));
+  assert.ok(csvFormula.includes('"diz ""oi"""'));
 
   const vazio = makeService(repo());
-  assert.equal(await vazio.exportCsv({}, 1), '\ufeffid');
+  assert.equal(
+    await vazio.exportCsv({}, 1),
+    '\ufeff' + EXPORT_COLUMNS.join(';'),
+  );
 });
 
 test('stats e resolutions: equipe vê global, demais veem só os próprios', async () => {
