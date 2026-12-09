@@ -112,8 +112,8 @@ node scripts/dev-all.js
 ```
 
 Por padrão ele espera o frontend na pasta **irmã** `../helpDesk-frontend` (com esse
-nome de pasta, mesmo que o repositório se chame `HelpDesk-front-end`). Você pode
-informar outros caminhos:
+nome de pasta, mesmo que o repositório se chame `HelpDesk-front-end`). Se as pastas
+tiverem outros nomes ou caminhos, informe-os (primeiro o backend, depois o frontend):
 
 ```powershell
 node scripts/dev-all.js "C:\caminho\HelpDesk-back-end" "C:\caminho\helpDesk-frontend"
