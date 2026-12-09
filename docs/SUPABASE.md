@@ -184,6 +184,17 @@ Confira a restauração com `select count(*)` nas tabelas principais e um login 
 teste. O plano free não oferece PITR; faça backup antes de mudanças de schema.
 Checklist completo em [OPERATIONS.md](OPERATIONS.md).
 
+> Dumps gerados antes da migração `004` (como o de `2026-12-02`) não contêm
+> `schema_migrations` nem `status.chave`. Depois de restaurar, rode
+> `npm run db:migrate` no banco de teste **antes** de subir a API atual.
+
+Teste de restauração realizado em **2026-12-09** em PostgreSQL local (banco
+descartável): backup de `2026-12-02` restaurado com `psql`, migrações `001`–`004`
+aplicadas, contagens e integridade conferidas e API validada de ponta a ponta
+(login, chamados, estatísticas, exportação e logout) com a conta runtime.
+Resultado: **aprovado**. Detalhes e ajustes em
+[OPERATIONS.md §2](OPERATIONS.md#registro-de-teste-de-restauração--2026-12-09).
+
 ## 10. Problemas comuns
 
 | Erro | Causa provável | Solução |

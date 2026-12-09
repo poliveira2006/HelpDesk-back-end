@@ -57,9 +57,68 @@ select count(*) from ticket_mensagens;
 select version from schema_migrations order by version;
 ```
 
+> Dumps antigos (inclusive o de `2026-12-02`) não trazem `schema_migrations` nem
+> a coluna `status.chave`. Antes de subir a API atual, rode `npm run db:migrate`
+> no banco restaurado para registrar o baseline e aplicar `001`–`004`. Sem isso,
+> a API atual falha ao consultar `status.chave`.
+
 Depois suba uma API de teste apontando para `helpdesk_restore`, faça login com um
 usuário de teste e abra um chamado. A equipe só considera o backup válido depois
 desse teste.
+
+### Registro de teste de restauração — 2026-12-09
+
+Teste executado em banco **não produtivo**, sem tocar no banco `help360` nem em
+produção. Resultado: **aprovado**.
+
+| Item | Detalhe |
+|---|---|
+| Backup | `database/help360_backup_5433_2026-12-02.sql` (dump plain, PostgreSQL 18.6) |
+| Ambiente | PostgreSQL 18.6 local em `127.0.0.1:5433`, banco descartável `help360_restore_20261209` |
+| Restauração | `psql -v ON_ERROR_STOP=1 -f <dump>`, sem erros; encoding `UTF8` |
+| Migrações | `npm run db:migrate` aplicou `000_baseline` + `001`–`004` |
+| Conta da API | runtime de menor privilégio `helpdesk_restore_app` (criada via `setupRuntimeRole`) |
+
+Contagens conferidas antes da verificação funcional (backup → restaurado):
+
+| Tabela | Contagem |
+|---|---|
+| `usuarios` | 5 |
+| `tickets` | 12 |
+| `ticket_mensagens` | 20 |
+| `status` | 5 |
+| `password_resets` | 0 (bloco `COPY` vazio no dump) |
+
+Integridade referencial: `0` tickets sem solicitante, `0` tickets sem status e
+`0` mensagens sem ticket. `status.chave` criada pela migração `004`:
+`aberto`, `em_andamento`, `aguardando`, `resolvido`, `fechado`.
+
+Verificação funcional da API restaurada (subindo `src/server.js` com
+`DATABASE_URL` da conta runtime):
+
+| Operação | Resultado |
+|---|---|
+| `GET /health` | `200` com `{ ok: true, db: true }` |
+| `POST /auth/login` | `200` (usuário admin de teste criado antes da runtime) |
+| `GET /auth/me` | `200`, perfil `admin` |
+| `GET /tickets` | `200`, total `12` |
+| `GET /tickets/:id` | `200` |
+| `GET /tickets/stats` | `200` (`ativos`, `atrasados`, `recentes`, `resolvidos`) |
+| `GET /lookups` | `200` (8 grupos) |
+| `POST /tickets` | `201`; status inicial `aberto` |
+| `PUT /tickets/:id` | `200` |
+| `GET /tickets/export` | `200`, CSV com cabeçalho e ~3,1 KB |
+| `DELETE /tickets/:id` | `200` |
+| `POST /auth/logout` | `200`; token rejeitado depois (`401`) |
+
+Ajustes necessários após o teste:
+
+- Restaurar um dump antigo **exige** `npm run db:migrate` antes de subir a API
+  atual (o dump não tem `schema_migrations` nem `status.chave`).
+- O `psql` não está no `PATH` desta máquina; use o caminho completo
+  `C:\Program Files\PostgreSQL\18\bin\psql.exe`.
+- O banco e a role de teste foram removidos ao final (`drop database ... with
+  (force)`), sem resíduos no ambiente.
 
 ## 3. Alertas
 
